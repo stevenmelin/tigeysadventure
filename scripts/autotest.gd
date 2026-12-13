@@ -11,7 +11,9 @@ var _f := 0
 var _count := 0
 var _results := {}
 var _order := ["rock_broken", "bunny_punched", "boulder_broken", "swapped_to_ellie",
-	"water_defeats_bunny", "crate_picked_up", "crate_brings_buddy_back", "boss_defeated", "jessica_freed"]
+	"water_defeats_bunny", "crate_picked_up", "crate_brings_buddy_back", "boss_checkpoint_set",
+	"barrel_hits_boss", "boss_defeated", "jessica_freed"]
+var _barrel_stage := 0
 var _shots := false
 
 
@@ -149,6 +151,9 @@ func _physics_process(_d: float) -> void:
 			var b = main.boss
 			if not main._arena_locked:
 				Input.action_press("move_right")
+			elif _barrel_stage < 3 and b != null and is_instance_valid(b):
+				_results["boss_checkpoint_set"] = main.boss_checkpoint
+				_barrel_test(h, b)
 			elif _f > 30 and b != null and is_instance_valid(b):
 				Input.action_release("move_right")
 				if h.leader() != "ellie" and h.party.size() == 2:
@@ -175,6 +180,42 @@ func _physics_process(_d: float) -> void:
 			_phase = "finished"
 
 
+## Pick up the arena barrel, wait for Big Teddy to wake up, throw it at him.
+func _barrel_test(h, b) -> void:
+	match _barrel_stage:
+		0:
+			var c: Node = null
+			for t in main.crates:
+				if is_instance_valid(t) and t.kind == "barrel" and t.state == "idle":
+					c = t
+					break
+			if h.carrying != null:
+				_release_all()
+				_barrel_stage = 1
+			elif c == null or _f > 400:
+				_barrel_stage = 3
+			elif main.crate_touching(h.body_rect()) != null and h.is_on_floor():
+				_release_all()
+				if _f % 10 == 0:
+					_tap("attack")
+			else:
+				var dx: float = c.position.x - h.position.x
+				Input.action_release("move_left" if dx > 0 else "move_right")
+				Input.action_press("move_right" if dx > 0 else "move_left")
+		1:
+			if b.active and b.is_on_floor() and _face(b.position.x - h.position.x):
+				_count = b.hp
+				_tap("attack")
+				_barrel_stage = 2
+				_f = 0
+		2:
+			if b.hp < _count or _f > 150:
+				_results["barrel_hits_boss"] = b.hp < _count
+				_shot("07_barrel")
+				_barrel_stage = 3
+				_f = 31
+
+
 func _nearest(list: Array, h, max_dx: float) -> Node:
 	var best: Node = null
 	for b in list:
@@ -192,6 +233,7 @@ func _finish() -> void:
 		ok = ok and v
 	print("AUTOTEST bones collected: %d" % main.bones)
 	print("AUTOTEST PASS" if ok else "AUTOTEST FAIL")
+	main.boss_checkpoint = false
 	main._music.stop()   # a stream still playing at quit makes Godot log a (harmless) leak ERROR
 	for v in main._voices:
 		v.stop()

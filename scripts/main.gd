@@ -40,7 +40,7 @@ const SFX := {
 	"boss_land": preload("res://audio/sfx/boss_land.ogg"),
 	"boss_defeat": preload("res://audio/sfx/boss_defeat.ogg"),
 }
-const MUSIC_LEVEL := preload("res://audio/music/level1_energetic_platformer.ogg")
+const MUSIC_LEVEL := preload("res://audio/music/level1_sunny_platforming.ogg")
 const MUSIC_BOSS := preload("res://audio/music/boss_the_big_baddie.ogg")
 const MUSIC_VICTORY := preload("res://audio/music/victory_retro.ogg")
 const MUSIC_DB := -7.0     # music sits under the SFX
@@ -70,7 +70,8 @@ const J_HAPPY := [2, 3]
 # Level legend:
 #  .  empty     #  ground        =  stone block
 #  P  hero      b  bunny         r  small rock (1 punch)   B  boulder (3 punches, 2x2, this cell = bottom-left)
-#  c  buddy crate                T  Big Teddy (boss)       J  Jessica's cage (2x2, this cell = bottom-left)
+#  c  buddy crate                o  barrel (throwable, rolls)
+#  T  Big Teddy (boss)           J  Jessica's cage (2x2, this cell = bottom-left)
 #  f  flower    t  grass tuft
 # Columns from ARENA_COL to the end are the boss arena (camera locks once you walk in).
 const ARENA_COL := 66
@@ -81,7 +82,7 @@ const LEVEL := [
 	".....................r...........................====...........................",
 	"...................====.....f.b.................................................",
 	"...........................#######..............................................",
-	"..P...ft.r.t.b.B.......crr.#######.tc.....B.f.r.b.....b..rt.........c.....T..J..",
+	"..P...ft.r.t.b.B.......crr.#######.tc.....B.f.r.b.....b..rt........o.c.o..T..J..",
 	"######################################..########################################",
 	"######################################..########################################",
 ]
@@ -96,6 +97,9 @@ const INPUT_KEYS := {
 }
 const CLOUDS := [Vector2(20, 14), Vector2(120, 30), Vector2(210, 10), Vector2(330, 26),
 	Vector2(450, 16), Vector2(560, 34), Vector2(680, 12), Vector2(800, 24), Vector2(930, 18)]
+
+## Survives scene reloads: once you reach Big Teddy, dying restarts at the start of the boss fight.
+static var boss_checkpoint := false
 
 var hero: CharacterBody2D
 var bunnies: Array = []
@@ -148,11 +152,15 @@ func _ready() -> void:
 	_build_hud()
 	_build_touch_controls()
 	_build_audio()
-	play_music(MUSIC_LEVEL, true)
+	if boss_checkpoint:
+		_start_at_boss()
+	else:
+		play_music(MUSIC_LEVEL, true, 3.0)
 	get_tree().root.size_changed.connect(_apply_layout)
 	_apply_layout()
 	var touch := DisplayServer.is_touchscreen_available() or _force_touch()
-	_show_banner("TIGEY'S ADVENTURE", "A JUMP  B ATTACK" if touch else "Z JUMP X ATTACK C SWAP", 4.0)
+	if not boss_checkpoint:
+		_show_banner("TIGEY'S ADVENTURE", "A JUMP  B ATTACK" if touch else "Z JUMP X ATTACK C SWAP", 4.0)
 	if "--autotest" in OS.get_cmdline_user_args():
 		var t: Node = load("res://scripts/autotest.gd").new()
 		t.set("main", self)
@@ -224,6 +232,8 @@ func _parse_level() -> void:
 					_spawn_rock(foot2x2, true)
 				"c":
 					_spawn_crate(foot)
+				"o":
+					_spawn_throwable(foot, "barrel")
 				"T":
 					_spawn_boss(foot)
 				"J":
@@ -324,12 +334,19 @@ func _spawn_rock(pos: Vector2, boulder: bool) -> void:
 
 
 func _spawn_crate(pos: Vector2) -> void:
+	_spawn_throwable(pos, "crate")
+
+
+## Crates and barrels both live in `crates` (anything you can pick up and throw).
+func _spawn_throwable(pos: Vector2, kind: String, state := "idle") -> Node2D:
 	var c: Node2D = PickupScript.new()
-	c.kind = "crate"
+	c.kind = kind
 	c.main = self
 	c.position = pos
+	c.state = state
 	crates.append(c)
 	add_child(c)
+	return c
 
 
 func _spawn_boss(pos: Vector2) -> void:
@@ -430,7 +447,7 @@ func is_safe_ground(foot: Vector2) -> bool:
 
 func crate_touching(r: Rect2) -> Node:
 	for c in crates:
-		if is_instance_valid(c) and c.state == "idle" and r.grow(2).intersects(c.body_rect()):
+		if is_instance_valid(c) and c.is_throwable_ready() and r.grow(2).intersects(c.body_rect()):
 			return c
 	return null
 
@@ -602,7 +619,7 @@ func on_crate_smashed(c: Node) -> void:
 	_spawn_debris("wood", c.position + Vector2(0, -8), 1, 4)
 	spawn_fx("poof", c.position + Vector2(0, -8))
 	play_sfx("crate_break")
-	if hero.party.size() < 2 and not hero.dead:
+	if c.kind == "crate" and hero.party.size() < 2 and not hero.dead:
 		var missing := "ellie" if hero.leader() == "tigey" else "tigey"
 		hero.join(missing)
 		_follower_pos = c.position
@@ -639,6 +656,23 @@ func on_boss_landed(pos: Vector2) -> void:
 	spawn_fx("poof", pos + Vector2(-14, -4))
 	spawn_fx("poof", pos + Vector2(14, -4))
 	play_sfx("boss_land")
+	_drop_barrel_if_needed()
+
+
+## Big Teddy's stomps shake a barrel loose from above whenever fewer than 2 throwables are lying in the arena.
+func _drop_barrel_if_needed() -> void:
+	var ready := 0
+	for c in crates:
+		if is_instance_valid(c) and c.state in ["idle", "drop_in", "carried"] and c.position.x >= _arena_left:
+			ready += 1
+	if ready >= 2:
+		return
+	var x := 0.0
+	for _i in 10:
+		x = randf_range(_arena_left + 24.0, _cage_pos.x - 32.0)
+		if absf(x - hero.position.x) > 28.0:
+			break
+	_spawn_throwable(Vector2(roundf(x), -16.0), "barrel", "drop_in")
 
 
 func on_boss_defeated() -> void:
@@ -659,6 +693,7 @@ func _finish_boss() -> void:
 
 func _free_jessica() -> void:
 	jessica_free = true
+	boss_checkpoint = false
 	_cage.visible = false
 	spawn_fx("poof", _cage_pos + Vector2(0, -16))
 	_spawn_debris("debris", _cage_pos + Vector2(0, -16), -1, 5)
@@ -707,6 +742,7 @@ func _physics_process(_delta: float) -> void:
 
 func _lock_arena() -> void:
 	_arena_locked = true
+	boss_checkpoint = true
 	_add_wall(Rect2(_arena_left - TILE, -VIEW.y, TILE, VIEW.y * 3))
 	_show_banner("BIG TEDDY!", "SAVE JESSICA!", 2.0)
 	play_sfx("boss_intro")
@@ -714,6 +750,15 @@ func _lock_arena() -> void:
 	get_tree().create_timer(1.5).timeout.connect(func():
 		if boss and is_instance_valid(boss):
 			boss.activate())
+
+
+## Restart from the boss checkpoint: both buddies, standing at the arena entrance.
+func _start_at_boss() -> void:
+	hero.position = Vector2(_arena_left + 40.0, (LEVEL.size() - 2) * TILE)
+	hero.last_safe = hero.position
+	_follower_pos = hero.position + Vector2(-16, 0)
+	_lock_arena()
+	_update_camera()
 
 
 func _process(delta: float) -> void:

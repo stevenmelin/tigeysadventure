@@ -620,6 +620,23 @@ def crate():
     return img
 
 
+def barrel():
+    """16x16 throwable barrel (boss arena). Rolls when thrown."""
+    c = Canvas(16, 16)
+    p = Part().ellipse(7.5, 7.5, 6.2, 7.0, "w")
+    for y in range(16):
+        for x in (5, 10):
+            if (x, y) in p.px:
+                p.px[(x, y)] = "n"
+    for x in range(16):
+        for y in (3, 12):
+            if (x, y) in p.px:
+                p.px[(x, y)] = "K"
+    p.dot([(3, 6), (3, 7), (3, 8)], "Y")
+    c.add(p)
+    return c.image()
+
+
 def bone():
     shape = ["##......##", "###....###", ".########.", ".########.", "###....###", "##......##"]
     c = Canvas(14, 10)
@@ -919,6 +936,7 @@ def main():
     save(cage(), "cage.png")
     save(crate(), "crate.png")
     save(bone(), "bone.png")
+    save(barrel(), "barrel.png")
     save(water(), "water.png")
     save(sheet([tile(t) for t in TILE_ORDER], 16, 16), "tiles.png")
     save(hills(), "hills.png")

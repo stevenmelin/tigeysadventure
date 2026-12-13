@@ -1,10 +1,13 @@
 extends Node2D
-## Small moving things: "bone" (collectible), "water" (Ellie's spit), "crate" (buddy crate).
+## Small moving things: "bone" (collectible), "water" (Ellie's spit), "crate" (buddy crate),
+## "barrel" (boss-arena throwable: rolls along the ground after it lands, smashes into Big Teddy).
 ## One script, three kinds, so each stays tiny. Node origin = bottom-centre.
 
 const BONE_TEX := preload("res://assets/bone.png")
 const WATER_TEX := preload("res://assets/water.png")
 const CRATE_TEX := preload("res://assets/crate.png")
+const BARREL_TEX := preload("res://assets/barrel.png")
+const BARREL_ROLL_SPEED := 120.0
 
 const WATER_SPEED := 170.0
 const WATER_LIFE := 0.65
@@ -13,7 +16,7 @@ var main: Node
 var kind := "bone"
 var velocity := Vector2.ZERO
 var dir := 1
-var state := "idle"        # crate: idle / carried / thrown
+var state := "idle"        # crate/barrel: idle / carried / thrown / rolling (barrel) / drop_in (falling in from above)
 var holder: Node = null
 
 var _t := 0.0
@@ -32,8 +35,8 @@ func _ready() -> void:
 			_sprite.texture = WATER_TEX
 			_sprite.flip_h = dir < 0
 			z_index = 4
-		"crate":
-			_sprite.texture = CRATE_TEX
+		"crate", "barrel":
+			_sprite.texture = CRATE_TEX if kind == "crate" else BARREL_TEX
 			_sprite.position = Vector2(0, -8)
 			z_index = 1
 		_:
@@ -45,7 +48,7 @@ func _ready() -> void:
 
 func body_rect() -> Rect2:
 	match kind:
-		"crate":
+		"crate", "barrel":
 			return Rect2(position + Vector2(-8, -16), Vector2(16, 16))
 		"water":
 			return Rect2(position + Vector2(-4, -3), Vector2(8, 6))
@@ -59,7 +62,7 @@ func _physics_process(delta: float) -> void:
 			_bone(delta)
 		"water":
 			_water(delta)
-		"crate":
+		"crate", "barrel":
 			_crate(delta)
 
 
@@ -89,10 +92,15 @@ func _water(delta: float) -> void:
 		queue_free()
 
 
+func is_throwable_ready() -> bool:
+	return state == "idle"
+
+
 func pick_up(h: Node) -> void:
 	state = "carried"
 	holder = h
 	z_index = 4
+	_sprite.rotation = 0.0
 
 
 func throw(d: int) -> void:
@@ -115,14 +123,45 @@ func _crate(delta: float) -> void:
 		"carried":
 			if is_instance_valid(holder):
 				position = holder.position + Vector2(0, -22)
+		"drop_in":
+			velocity.y = minf(velocity.y + 520.0 * delta, 260.0)
+			position += velocity * delta
+			if velocity.y > 0.0 and main.is_solid_at(position + Vector2(0, 1)):
+				position.y = floorf(position.y / 16.0) * 16.0
+				state = "idle"
+				main.play_sfx("boss_land")
 		"thrown":
 			velocity.y += 520.0 * delta
 			position += velocity * delta
-			var ahead := Vector2(signf(velocity.x) * 8.0, -8.0)
-			if _t > 0.04 and (main.is_solid_at(position + Vector2(0, 1)) or main.is_solid_at(position + ahead)
-					or main.crate_hits(body_rect(), 1 if velocity.x >= 0.0 else -1)):
-				main.on_crate_smashed(self)
-				queue_free()
+			if kind == "barrel":
+				_sprite.rotation += signf(velocity.x) * 12.0 * delta
+			var d := 1 if velocity.x >= 0.0 else -1
+			var ahead := Vector2(d * 8.0, -8.0)
+			if _t > 0.04 and (main.is_solid_at(position + ahead) or main.crate_hits(body_rect(), d)):
+				_smash()
+			elif _t > 0.04 and main.is_solid_at(position + Vector2(0, 1)):
+				if kind == "barrel" and absf(velocity.x) < 1.0:
+					state = "idle"            # dropped (not thrown): just sits there
+					position.y = floorf(position.y / 16.0) * 16.0
+				elif kind == "barrel":
+					state = "rolling"         # barrels land and keep rolling
+					position.y = floorf(position.y / 16.0) * 16.0
+					velocity = Vector2(d * BARREL_ROLL_SPEED, 0.0)
+				else:
+					_smash()
 			elif position.y > 240.0:
-				main.on_crate_smashed(self)
-				queue_free()
+				_smash()
+		"rolling":
+			var d := 1 if velocity.x >= 0.0 else -1
+			position.x += velocity.x * delta
+			_sprite.rotation += d * 14.0 * delta
+			if not main.is_solid_at(position + Vector2(0, 1)):
+				state = "thrown"           # rolled off a ledge
+				_t = 0.05
+			elif main.is_solid_at(position + Vector2(d * 8.0, -8.0)) or main.crate_hits(body_rect(), d) or _t > 4.0:
+				_smash()
+
+
+func _smash() -> void:
+	main.on_crate_smashed(self)
+	queue_free()

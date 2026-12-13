@@ -1,4 +1,4 @@
-level1_energetic_platformer.ogg <- SAGA V - Towns, Shops, & Mini-Games / MINI-GAME_LOOP_Energetic Platformer_112bpm.wav
+level1_sunny_platforming.ogg   <- SAGA II - Emotional Exploration / EXPLORATION_LOOP_Sunny Platforming_84bpm.wav
 boss_the_big_baddie.ogg        <- SAGA III - Cinematic Normal & Boss Battles / BATTLE-BOSS_LOOP_The Big Baddie_164bpm.wav
 victory_retro.ogg              <- SAGA IV - Characters, Events, & Stingers / STINGER_Retro Victory_105bpm.wav
 All music by Steven Melin (owned). SFX from Pixel SFX Complete Collection v2.1 (owned) - see SOURCES_sfx.txt.

@@ -179,7 +179,7 @@ rows = re.findall(r'"([^"]*)"', lv.group(1)) if lv else []
 if len(rows) != 9:
     fail(f"LEVEL should have 9 rows (144px tall screen), has {len(rows)}")
 joined = "".join(rows)
-for ch in sorted(set(joined) - set(".#=PbrBcTJft")):
+for ch in sorted(set(joined) - set(".#=PbrBcoTJft")):
     fail(f"LEVEL uses unknown character '{ch}'")
 for ch, what in (("P", "hero start"), ("T", "Big Teddy boss"), ("J", "Jessica's cage")):
     if joined.count(ch) != 1:
@@ -197,6 +197,10 @@ elif rows:
             fail(f"LEVEL: {ch} is at column {pos[0]}, left of the boss arena (ARENA_COL {col})")
     if "c" not in "".join(r[col:] for r in rows):
         fail("boss arena has no buddy crate (c) - a lost buddy could never come back for the boss")
+    if "o" not in "".join(r[col:] for r in rows):
+        fail("boss arena has no barrels (o) to throw at Big Teddy")
+if "static var boss_checkpoint" not in main or "boss_checkpoint = true" not in main or "boss_checkpoint = false" not in main:
+    fail("boss checkpoint is not wired: needs static var boss_checkpoint, set on arena lock, cleared when Jessica is freed")
 
 # 4. input actions used anywhere are registered --------------------------------
 defined = set(re.findall(r'^\s*"(\w+)":\s*\[KEY_', main, re.M))
@@ -214,7 +218,7 @@ for a in gd_buttons:
 
 # 5. every main.<method>() call from actor scripts exists in main.gd ----------------
 main_funcs = set(re.findall(r"^func (\w+)\(", main, re.M))
-main_props = set(re.findall(r"^(?:var|const) (\w+)", main, re.M))
+main_props = set(re.findall(r"^(?:static var|var|const) (\w+)", main, re.M))
 for rel in gd_files():
     if rel.endswith("main.gd"):
         continue

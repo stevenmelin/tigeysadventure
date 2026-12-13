@@ -22,7 +22,7 @@ Note: GitHub only hosts Pages for a **private** repo on a paid plan (GitHub Pro 
 4. After the next push, set the uploaded **web** file to "This file will be played in the browser" on the itch.io edit page (one time only).
 
 ## Music & sound
-- Level: *Energetic Platformer* (SAGA V)
+- Level: *Sunny Platforming* (SAGA II)
 - Boss: *The Big Baddie* (SAGA III)
 - Jessica saved: *Retro Victory* stinger (SAGA IV)
 - 19 sound effects picked from the Pixel SFX Complete Collection v2.1 and leveled to match each other.
@@ -47,6 +47,8 @@ On iPhone held upright, the game fills the top of the screen and the buttons sit
 - **Rocks** crack and shatter: small rocks take 1 punch, boulders take 3. Each hides 0-3 **bones** to collect (counter at top left).
 - **Irritated bunnies** hop at you. Two hits defeat one.
 - **Boss: Big Teddy** guards the end of the level with **Jessica the bunny** locked in a cage. He stomps toward you, crouches, and leaps at you. After 3 hits he gets faster. 6 hits beats him, the cage breaks, and Jessica is saved.
+- **Boss arena extras:** crates and barrels lie around the arena. Pick one up with B and throw it at Big Teddy (each hit counts). Barrels roll along the ground. Every time Big Teddy lands a stomp, a new barrel falls from the sky if fewer than 2 are left.
+- **Boss checkpoint:** once you reach Big Teddy, dying restarts you at the start of the boss fight with both buddies, not at the start of the level.
 - Falling in the pit costs your leader and puts you back on safe ground.
 
 ## For the programmer
