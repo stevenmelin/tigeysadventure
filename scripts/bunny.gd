@@ -68,7 +68,7 @@ func _physics_process(delta: float) -> void:
 	if not alive:
 		return
 	velocity.y = minf(velocity.y + GRAVITY * delta, 260.0)
-	var p = main.player
+	var p = main.hero
 	var dx: float = p.position.x - position.x
 	_angry = absf(dx) < NOTICE_X and absf(p.position.y - position.y) < NOTICE_Y and not p.dead
 

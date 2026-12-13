@@ -1,0 +1,128 @@
+extends Node2D
+## Small moving things: "bone" (collectible), "water" (Ellie's spit), "crate" (buddy crate).
+## One script, three kinds, so each stays tiny. Node origin = bottom-centre.
+
+const BONE_TEX := preload("res://assets/bone.png")
+const WATER_TEX := preload("res://assets/water.png")
+const CRATE_TEX := preload("res://assets/crate.png")
+
+const WATER_SPEED := 170.0
+const WATER_LIFE := 0.65
+
+var main: Node
+var kind := "bone"
+var velocity := Vector2.ZERO
+var dir := 1
+var state := "idle"        # crate: idle / carried / thrown
+var holder: Node = null
+
+var _t := 0.0
+var _landed := false
+var _sprite: Sprite2D
+
+
+func _ready() -> void:
+	_sprite = Sprite2D.new()
+	match kind:
+		"bone":
+			_sprite.texture = BONE_TEX
+			_sprite.position = Vector2(0, -5)
+			z_index = 4
+		"water":
+			_sprite.texture = WATER_TEX
+			_sprite.flip_h = dir < 0
+			z_index = 4
+		"crate":
+			_sprite.texture = CRATE_TEX
+			_sprite.position = Vector2(0, -8)
+			z_index = 1
+		_:
+			push_error("pickups.gd: unknown kind '%s'" % kind)
+			queue_free()
+			return
+	add_child(_sprite)
+
+
+func body_rect() -> Rect2:
+	match kind:
+		"crate":
+			return Rect2(position + Vector2(-8, -16), Vector2(16, 16))
+		"water":
+			return Rect2(position + Vector2(-4, -3), Vector2(8, 6))
+	return Rect2(position + Vector2(-6, -10), Vector2(12, 10))
+
+
+func _physics_process(delta: float) -> void:
+	_t += delta
+	match kind:
+		"bone":
+			_bone(delta)
+		"water":
+			_water(delta)
+		"crate":
+			_crate(delta)
+
+
+func _bone(delta: float) -> void:
+	if not _landed:
+		velocity.y += 500.0 * delta
+		if main.is_solid_at(position + Vector2(signf(velocity.x) * 6.0, -4.0)):
+			velocity.x = 0.0
+		position += velocity * delta
+		if velocity.y > 0.0 and main.is_solid_at(position + Vector2(0, 1)):
+			_landed = true
+			position.y = floorf(position.y)
+	else:
+		_sprite.position.y = -5.0 + roundf(sin(_t * 5.0))
+	if _t > 0.25 and main.hero.body_rect().intersects(body_rect()):
+		main.on_bone_collected(self)
+		queue_free()
+	elif position.y > 240.0:
+		queue_free()
+
+
+func _water(delta: float) -> void:
+	position.x += dir * WATER_SPEED * delta
+	position.y += 25.0 * _t * delta
+	if main.resolve_water(body_rect(), dir) or main.is_solid_at(position) or _t > WATER_LIFE:
+		main.spawn_fx("splash", position)
+		queue_free()
+
+
+func pick_up(h: Node) -> void:
+	state = "carried"
+	holder = h
+	z_index = 4
+
+
+func throw(d: int) -> void:
+	state = "thrown"
+	holder = null
+	velocity = Vector2(d * 140.0, -90.0)
+	position.x += d * 6.0
+	_t = 0.0
+
+
+func drop() -> void:
+	state = "thrown"
+	holder = null
+	velocity = Vector2.ZERO
+	_t = 0.0
+
+
+func _crate(delta: float) -> void:
+	match state:
+		"carried":
+			if is_instance_valid(holder):
+				position = holder.position + Vector2(0, -22)
+		"thrown":
+			velocity.y += 520.0 * delta
+			position += velocity * delta
+			var ahead := Vector2(signf(velocity.x) * 8.0, -8.0)
+			if _t > 0.04 and (main.is_solid_at(position + Vector2(0, 1)) or main.is_solid_at(position + ahead)
+					or main.crate_hits(body_rect(), 1 if velocity.x >= 0.0 else -1)):
+				main.on_crate_smashed(self)
+				queue_free()
+			elif position.y > 240.0:
+				main.on_crate_smashed(self)
+				queue_free()

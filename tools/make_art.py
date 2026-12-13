@@ -29,6 +29,13 @@ PAL = {
     "H": (88, 160, 96),      # far hills shade
     "Y": (248, 216, 64),     # star yellow
     "R": (232, 64, 64),      # heart red
+    "E": (112, 144, 208),    # Ellie blue
+    "e": (200, 212, 232),    # Ellie light blue-grey
+    "A": (64, 152, 240),     # water
+    "a": (208, 236, 255),    # water highlight
+    "r": (156, 96, 52),      # teddy brown
+    "t": (232, 184, 124),    # teddy tan
+    "w": (208, 144, 80),     # crate wood
 }
 
 # ---------------------------------------------------------------- helpers
@@ -265,7 +272,7 @@ def bunny(pose):
 
 
 # ---------------------------------------------------------------- FX
-FX_FRAMES = ["spark0", "spark1", "poof0", "poof1", "poof2"]   # 16x16
+FX_FRAMES = ["spark0", "spark1", "poof0", "poof1", "poof2", "splash0", "splash1"]   # 16x16
 
 
 def fx(name):
@@ -273,6 +280,12 @@ def fx(name):
     if name == "spark0":
         c.set([(8, 4), (8, 5), (8, 11), (8, 12), (4, 8), (5, 8), (11, 8), (12, 8)], "Y")
         c.set([(7, 7), (8, 7), (9, 7), (7, 8), (8, 8), (9, 8), (7, 9), (8, 9), (9, 9)], "W")
+    elif name.startswith("splash"):
+        i = int(name[-1])
+        pts = [(8, 8), (5, 6), (11, 6), (4, 10), (12, 10)] if i == 0 else [(3, 4), (13, 4), (2, 10), (14, 10), (8, 3)]
+        for (x, y) in pts:
+            c.set([(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)], "A")
+            c.set([(x, y)], "a")
     elif name == "spark1":
         c.set([(8, 1), (8, 2), (8, 14), (8, 13), (1, 8), (2, 8), (14, 8), (13, 8),
                (4, 4), (12, 4), (4, 12), (12, 12)], "Y")
@@ -294,29 +307,336 @@ def fx(name):
 
 
 # ---------------------------------------------------------------- Rocks
-def rock_small():
+# Frame orders MUST match rock.gd
+ROCK_FRAMES = ["intact", "crack", "split", "crumble"]            # 16x16
+BOULDER_FRAMES = ["intact", "crack1", "crack2", "split", "crumble"]  # 32x32
+
+
+def _rock_body(c, cx, cy, rx, ry, cracks, hl):
+    p = Part().ellipse(cx, cy, rx, ry, "G")
+    p.paint_ellipse(cx - rx * 0.35, cy - ry * 0.45, rx * 0.42, ry * 0.32, "L")
+    for hx, hy, hrx, hry in hl:
+        p.paint_ellipse(hx, hy, hrx, hry, "L")
+    p.dot(cracks, "K")
+    c.add(p)
+
+
+def _rubble(c, cx, cy, spread, n, size):
+    for i in range(n):
+        ang = i * 2.4
+        x = cx + math.cos(ang) * spread * (0.5 + (i % 3) * 0.25)
+        y = cy + abs(math.sin(ang)) * spread * 0.4
+        p = Part().ellipse(x, y, size, size * 0.8, "G")
+        p.dot([(int(x) - 1, int(y) - 1)], "L")
+        c.add(p)
+
+
+def rock_small(stage="intact"):
     c = Canvas(16, 16)
-    p = Part().ellipse(8.0, 9.5, 6.6, 5.6, "G")
-    p.paint_ellipse(5.5, 7.0, 2.8, 1.8, "L")
-    p.dot([(10, 7), (11, 8), (11, 9), (10, 10), (6, 12), (7, 12)], "K")     # crack
-    c.add(p)
+    base = [(10, 7), (11, 8), (11, 9), (10, 10), (6, 12), (7, 12)]
+    more = base + [(8, 6), (8, 7), (7, 8), (7, 9), (8, 10), (8, 11), (4, 9), (5, 10)]
+    if stage == "intact":
+        _rock_body(c, 8.0, 9.5, 6.6, 5.6, base, [])
+    elif stage == "crack":
+        _rock_body(c, 8.0, 9.5, 6.6, 5.6, more, [])
+    elif stage == "split":
+        for dx in (-1.6, 1.6):
+            p = Part().ellipse(8.0 + dx * 1.6, 10.5, 3.6, 4.4, "G")
+            p.paint_ellipse(7.0 + dx * 1.6, 8.5, 1.6, 1.2, "L")
+            c.add(p)
+    else:
+        _rubble(c, 8.0, 12.0, 6.0, 5, 1.8)
     return c.image()
 
 
-def boulder():
+def boulder(stage="intact"):
     c = Canvas(32, 32)
-    p = Part().ellipse(16.0, 18.5, 14.5, 12.8, "G")
-    p.paint_ellipse(11.0, 12.0, 6.0, 3.5, "L")
-    p.paint_ellipse(21.5, 22.0, 3.0, 2.0, "L")
-    p.dot([(20, 12), (21, 13), (21, 14), (22, 15), (8, 21), (9, 22), (10, 22), (14, 26), (15, 25)], "K")
+    base = [(20, 12), (21, 13), (21, 14), (22, 15), (8, 21), (9, 22), (10, 22), (14, 26), (15, 25)]
+    c1 = base + [(16, 10), (16, 11), (15, 12), (15, 13), (16, 14), (16, 15), (17, 16), (17, 17)]
+    c2 = c1 + [(17, 18), (16, 19), (16, 20), (15, 21), (15, 22), (16, 23), (16, 24), (6, 16), (7, 17), (8, 17),
+               (25, 20), (26, 21), (27, 21), (24, 24), (23, 25)]
+    hl = [(21.5, 22.0, 3.0, 2.0)]
+    if stage == "intact":
+        _rock_body(c, 16.0, 18.5, 14.5, 12.8, base, hl)
+    elif stage == "crack1":
+        _rock_body(c, 16.0, 18.5, 14.5, 12.8, c1, hl)
+    elif stage == "crack2":
+        _rock_body(c, 16.0, 18.5, 14.5, 12.8, c2, hl)
+    elif stage == "split":
+        for dx in (-1, 1):
+            p = Part().ellipse(16.0 + dx * 8.5, 21.0, 7.0, 9.5, "G")
+            p.paint_ellipse(14.0 + dx * 8.5, 16.0, 3.0, 2.2, "L")
+            p.dot([(16 + dx * 8, 22), (17 + dx * 8, 23)], "K")
+            c.add(p)
+    else:
+        _rubble(c, 16.0, 25.0, 13.0, 8, 3.0)
+    return c.image()
+
+
+def debris(col="G", hi="L"):
+    c = Canvas(8, 8)
+    p = Part().ellipse(3.5, 3.5, 2.2, 1.8, col)
+    p.dot([(2, 2), (3, 2)], hi)
     c.add(p)
     return c.image()
 
 
-def debris():
+def wood_debris():
     c = Canvas(8, 8)
-    p = Part().ellipse(3.5, 3.5, 2.2, 1.8, "G")
-    p.dot([(2, 2), (3, 2)], "L")
+    p = Part().rect(1, 3, 6, 4, "w")
+    p.dot([(2, 3), (5, 4)], "n")
+    c.add(p)
+    return c.image()
+
+
+# ---------------------------------------------------------------- Ellie the elephant (28x28, facing right)
+ELLIE_FRAMES = ["idle0", "idle1", "walk0", "walk1", "walk2", "walk3",
+                "jump", "fall", "spit0", "spit1", "spit2", "hurt"]
+
+
+def ellie(pose):
+    c = Canvas(TIGEY_FW, TIGEY_FH, ox=2, oy=4)
+    hx, hy = 12.5, 9.5
+    bx, by = 11.0, 16.8
+    feet = [(8.0, 21.3), (14.5, 21.3)]
+    lean = 0
+    trunk = "down"
+    eyes = "open"
+    cheek = 0.0
+    if pose == "idle1":
+        hy += 1; by += 0.4
+    elif pose.startswith("walk"):
+        i = int(pose[-1])
+        feet = [[(7.5, 21.3), (15.5, 21.3)], [(10.0, 21.3), (13.5, 20.3)],
+                [(14.5, 21.3), (8.5, 21.3)], [(13.0, 20.3), (10.5, 21.3)]][i]
+        if i in (1, 3):
+            hy -= 1; by -= 1
+        trunk = "down" if i in (0, 2) else "swing"
+    elif pose == "jump":
+        feet = [(9.0, 19.8), (14.0, 20.0)]; hy -= 1; trunk = "up"
+    elif pose == "fall":
+        feet = [(7.5, 21.6), (16.0, 21.6)]; trunk = "swing"
+    elif pose == "spit0":
+        lean = -1; trunk = "up"; cheek = 0.8
+    elif pose == "spit1":
+        lean = 1; trunk = "straight"
+    elif pose == "spit2":
+        trunk = "swing"
+    elif pose == "hurt":
+        lean = -1; eyes = "shut"; trunk = "up"
+        feet = [(8.5, 20.8), (14.0, 21.3)]
+    hx += lean; bx += lean
+
+    tail = Part()
+    for (x, y) in ((bx - 5, by), (bx - 6.2, by - 0.5)):
+        tail.ellipse(x, y, 0.8, 0.8, "E")
+    tail.dot([(int(bx - 7), int(by - 1)), (int(bx - 7), int(by))], "K")
+    c.add(tail)
+
+    back = Part().ellipse(feet[0][0], feet[0][1], 2.2, 1.5, "E")
+    back.dot([(int(feet[0][0]) + 1, int(feet[0][1]))], "e")
+    c.add(back)
+    body = Part().ellipse(bx, by, 5.0, 4.2, "E")
+    body.paint_ellipse(bx + 1.6, by + 0.8, 2.4, 2.6, "e")
+    c.add(body)
+    front = Part().ellipse(feet[1][0], feet[1][1], 2.2, 1.5, "E")
+    front.dot([(int(feet[1][0]) + 1, int(feet[1][1])), (int(feet[1][0]) + 2, int(feet[1][1]))], "e")
+    c.add(front)
+
+    # ears behind the head (front-ish view like Tigey), then head, then trunk
+    for ex, erx, ery in ((hx - 5.2, 3.8, 4.4), (hx + 5.4, 2.8, 3.8)):
+        ear = Part().ellipse(ex, hy + 0.5, erx, ery, "E")
+        ear.paint_ellipse(ex, hy + 0.8, erx - 1.4, ery - 1.5, "e")
+        c.add(ear)
+    head = Part().ellipse(hx, hy, 6.0 + cheek, 5.6, "E")
+    ix, iy = int(round(hx)), int(round(hy))
+    if eyes == "open":
+        head.dot([(ix, iy - 2), (ix, iy - 1), (ix + 4, iy - 2), (ix + 4, iy - 1)], "K")
+    else:
+        head.dot([(ix - 1, iy - 2), (ix, iy - 1), (ix - 1, iy), (ix + 5, iy - 2), (ix + 4, iy - 1), (ix + 5, iy)], "K")
+    head.dot([(ix - 2, iy + 1), (ix + 6, iy + 1)], "e")                      # cheeks
+    c.add(head)
+
+    tx, ty = hx + 2.0, hy + 2.2
+    tr = Part()
+    if trunk == "down":
+        pts = [(tx, ty), (tx + 0.3, ty + 1.6), (tx + 1.0, ty + 3.0), (tx + 2.2, ty + 3.4)]
+    elif trunk == "swing":
+        pts = [(tx, ty), (tx + 0.8, ty + 1.5), (tx + 2.2, ty + 2.4), (tx + 3.4, ty + 1.8)]
+    elif trunk == "up":
+        pts = [(tx, ty), (tx + 1.6, ty + 0.8), (tx + 3.0, ty - 0.2), (tx + 3.8, ty - 1.8)]
+    else:   # straight, spraying
+        pts = [(tx, ty), (tx + 1.8, ty + 0.4), (tx + 3.6, ty + 0.4), (tx + 5.2, ty + 0.2)]
+    for (x, y) in pts:
+        tr.ellipse(x, y, 1.2, 1.2, "E")
+    c.add(tr)
+
+    if trunk == "straight":
+        tipx, tipy = int(round(tx + 5.2)), int(round(ty + 0.2))
+        c.set([(tipx + 2, tipy - 1), (tipx + 3, tipy), (tipx + 2, tipy + 1)], "a")
+    return c.image()
+
+
+# ---------------------------------------------------------------- Teddy boss (48x52 frames, facing right)
+BEAR_FW, BEAR_FH = 48, 52
+BEAR_FRAMES = ["idle0", "idle1", "walk0", "walk1", "crouch", "jump", "hurt", "dizzy"]
+
+
+def bear(pose):
+    c = Canvas(BEAR_FW, BEAR_FH, oy=3)
+    up = 0.0
+    feet = [(16.0, 43.5), (30.0, 43.5)]
+    arms = [(10.5, 31.0), (34.5, 31.5)]
+    eyes = "angry"
+    sq = 0.0
+    if pose == "idle1":
+        up = 1.0
+    elif pose == "walk0":
+        feet = [(13.0, 43.5), (31.0, 42.5)]; up = -1.0
+    elif pose == "walk1":
+        feet = [(18.0, 42.5), (28.0, 43.5)]
+    elif pose == "crouch":
+        up = 3.0; sq = 1.5; feet = [(14.0, 43.5), (32.0, 43.5)]
+        arms = [(9.5, 34.0), (35.5, 34.5)]
+    elif pose == "jump":
+        up = -2.0; feet = [(17.0, 41.0), (29.0, 41.0)]
+        arms = [(9.0, 25.0), (36.0, 25.0)]
+    elif pose == "hurt":
+        eyes = "shut"; arms = [(9.0, 26.0), (36.0, 27.0)]
+    elif pose == "dizzy":
+        eyes = "dizzy"; up = 2.0; arms = [(10.0, 35.0), (35.0, 35.0)]
+
+    for fx_, fy in feet[:1]:
+        c.add(Part().ellipse(fx_, fy, 4.2, 2.6, "r").paint_ellipse(fx_ + 1, fy, 2.0, 1.4, "t"))
+    c.add(Part().ellipse(arms[0][0], arms[0][1] + up, 3.6, 3.6, "r"))
+    body = Part().ellipse(22.5, 33.5 + up / 2, 12.0 + sq, 9.6 - sq / 2, "r")
+    body.paint_ellipse(24.5, 34.5 + up / 2, 7.0, 6.6, "t")
+    by = int(33 + up / 2)
+    body.dot([(25, by - 3), (24, by - 2), (26, by - 2), (25, by), (24, by + 1), (26, by + 1), (25, by + 3)], "K")  # stitches
+    c.add(body)
+    for fx_, fy in feet[1:]:
+        c.add(Part().ellipse(fx_, fy, 4.2, 2.6, "r").paint_ellipse(fx_ + 1, fy, 2.0, 1.4, "t"))
+
+    hy = 15.5 + up
+    for ex, ey in ((13.5, hy - 8.0), (31.5, hy - 8.5)):
+        c.add(Part().ellipse(ex, ey, 4.4, 4.4, "r").paint_ellipse(ex, ey + 0.5, 2.2, 2.2, "t"))
+    head = Part().ellipse(22.5, hy, 11.5, 9.6, "r")
+    head.paint_ellipse(27.0, hy + 4.0, 5.2, 3.8, "t")
+    hy_i = int(round(hy))
+    head.dot([(27, hy_i + 2), (28, hy_i + 2), (29, hy_i + 2), (28, hy_i + 3)], "K")          # nose
+    head.dot([(15, hy_i + 3), (16, hy_i + 4), (17, hy_i + 3), (16, hy_i + 2)], "K")          # head stitch
+    if eyes == "angry":
+        for ex in (21, 29):   # button eyes with holes
+            head.dot([(ex + dx, hy_i - 3 + dy) for dx in range(3) for dy in range(3)], "K")
+            head.dot([(ex + 1, hy_i - 2)], "t")
+        head.dot([(19, hy_i - 7), (20, hy_i - 7), (21, hy_i - 6), (22, hy_i - 6), (23, hy_i - 5),
+                  (33, hy_i - 7), (32, hy_i - 7), (31, hy_i - 6), (30, hy_i - 6), (29, hy_i - 5)], "K")  # brows
+        head.dot([(25, hy_i + 7), (26, hy_i + 6), (27, hy_i + 6), (28, hy_i + 6), (29, hy_i + 6), (30, hy_i + 7)], "K")  # frown
+    elif eyes == "shut":
+        for ex in (21, 29):
+            head.dot([(ex, hy_i - 3), (ex + 1, hy_i - 2), (ex + 2, hy_i - 1), (ex + 2, hy_i - 3), (ex, hy_i - 1)], "K")
+        head.dot([(26, hy_i + 6), (27, hy_i + 7), (28, hy_i + 6), (29, hy_i + 7)], "K")
+    else:
+        for ex in (21, 29):
+            head.dot([(ex, hy_i - 3), (ex + 1, hy_i - 2), (ex + 2, hy_i - 1), (ex + 2, hy_i - 3), (ex, hy_i - 1)], "K")
+        head.dot([(26, hy_i + 6), (27, hy_i + 6), (28, hy_i + 6)], "K")
+    c.add(head)
+    c.add(Part().ellipse(arms[1][0], arms[1][1] + up, 3.6, 3.6, "r").paint_ellipse(arms[1][0] + 1, arms[1][1] + up, 1.6, 1.6, "t"))
+    if eyes == "dizzy":
+        for sx, sy in ((14, 2), (24, 0), (34, 3)):
+            c.set([(sx, sy + 1), (sx + 1, sy), (sx + 1, sy + 1), (sx + 1, sy + 2), (sx + 2, sy + 1)], "Y")
+    return c.image()
+
+
+# ---------------------------------------------------------------- Jessica the bunny (24x24, facing right)
+JESSICA_FRAMES = ["sad0", "sad1", "happy0", "happy1"]
+
+
+def jessica(pose):
+    c = Canvas(24, 24)
+    cy = 17.0 if pose != "happy1" else 15.5
+    happy = pose.startswith("happy")
+    c.add(Part().ellipse(6.0, cy + 0.5, 1.6, 1.6, "W"))
+    for ex, top in ((9.5, 4.5 + (cy - 17)), (13.5, 3.5 + (cy - 17))):
+        ear = Part().ellipse(ex, (top + cy - 4) / 2 + 0.5, 1.7, (cy - 4 - top) / 2 + 1.5, "W")
+        ear.paint_ellipse(ex, (top + cy - 4) / 2 + 1.0, 0.6, (cy - 4 - top) / 2 - 0.5, "P")
+        c.add(ear)
+    c.add(Part().ellipse(9.0, 21.5 if not happy or pose == "happy0" else 20.0, 2.2, 1.3, "W"))
+    body = Part().ellipse(12.0, cy, 5.6, 4.8, "W")
+    ix, iy = 12, int(round(cy))
+    if happy:
+        body.dot([(ix, iy - 1), (ix + 1, iy - 2), (ix + 2, iy - 1), (ix + 3, iy - 1), (ix + 4, iy - 2), (ix + 5, iy - 1)], "K")  # ^ ^
+        body.dot([(ix + 2, iy + 2), (ix + 3, iy + 3), (ix + 4, iy + 2)], "K")
+        body.dot([(ix, iy + 1), (ix + 5, iy + 1)], "P")
+    else:
+        body.dot([(ix + 1, iy - 1), (ix + 1, iy), (ix + 4, iy - 1), (ix + 4, iy)], "K")
+        body.dot([(ix + 2, iy + 3), (ix + 3, iy + 2), (ix + 4, iy + 3)], "K")
+        body.dot([(ix + 1, iy + 1 + (pose == "sad1"))], "a")   # tear
+    c.add(body)
+    c.add(Part().ellipse(15.0, 21.5 if not happy or pose == "happy0" else 20.0, 2.2, 1.3, "W"))
+    # pink bow between the ears
+    bx, byy = 11, int(round(cy)) - 5
+    c.set([(bx - 1, byy - 1), (bx - 1, byy + 1), (bx, byy), (bx + 1, byy), (bx + 2, byy - 1), (bx + 2, byy + 1),
+           (bx - 1, byy), (bx + 2, byy)], "P")
+    if happy:
+        c.set([(19, 6), (21, 6), (18, 7), (19, 7), (20, 7), (21, 7), (22, 7), (19, 8), (20, 8), (21, 8), (20, 9)], "R")
+    return c.image()
+
+
+def cage():
+    img = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+    put = lambda x, y, k: img.putpixel((x, y), PAL[k] + (255,))
+    for x in range(1, 31):
+        for y in (1, 2, 3, 28, 29, 30):
+            put(x, y, "G")
+        put(x, 0, "K"); put(x, 4, "K"); put(x, 27, "K"); put(x, 31, "K")
+        put(x, 1, "L")
+    for y in range(0, 32):
+        put(0, y, "K"); put(31, y, "K")
+    for bx in (5, 11, 17, 23, 28):
+        for y in range(5, 27):
+            put(bx, y, "K"); put(bx + 1, y, "L") if bx + 1 < 31 else None
+    for (x, y) in ((14, 23), (15, 23), (16, 23), (14, 24), (16, 24), (13, 25), (14, 25), (15, 25), (16, 25), (17, 25), (13, 26), (17, 26)):
+        put(x, y, "Y")
+    return img
+
+
+# ---------------------------------------------------------------- buddy crate, bone, water
+def crate():
+    img = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    put = lambda x, y, k: img.putpixel((x, y), PAL[k] + (255,))
+    for y in range(16):
+        for x in range(16):
+            edge = x in (0, 15) or y in (0, 15)
+            inner = x in (1, 14) or y in (1, 14)
+            put(x, y, "K" if edge else "n" if inner else "w")
+    for x in range(2, 14):
+        put(x, 5, "n"); put(x, 10, "n")
+    star = [(7, 6), (8, 6), (6, 7), (7, 7), (8, 7), (9, 7), (7, 8), (8, 8), (6, 9), (9, 9)]
+    for (x, y) in star:
+        put(x, y, "Y")
+    for (x, y) in ((7, 5), (8, 5), (5, 7), (10, 7), (6, 8), (9, 8), (5, 9), (10, 9), (6, 10), (9, 10), (7, 9), (8, 9)):
+        put(x, y, "K")
+    return img
+
+
+def bone():
+    shape = ["##......##", "###....###", ".########.", ".########.", "###....###", "##......##"]
+    c = Canvas(14, 10)
+    p = Part()
+    for y, row in enumerate(shape):
+        for x, ch in enumerate(row):
+            if ch == "#":
+                p.px[(x + 2, y + 2)] = "W"
+    p.dot([(4, 5), (5, 5), (6, 5), (7, 5), (8, 5), (9, 5)], "L")
+    c.add(p)
+    return c.image()
+
+
+def water():
+    c = Canvas(10, 8)
+    p = Part().ellipse(4.5, 3.5, 3.0, 2.0, "A")
+    p.dot([(3, 3), (4, 3), (3, 2)], "a")
     c.add(p)
     return c.image()
 
@@ -505,7 +825,7 @@ def font():
 
 
 # ---------------------------------------------------------------- touch buttons (24x24)
-BUTTON_ORDER = ["left", "right", "jump", "punch"]
+BUTTON_ORDER = ["left", "right", "jump", "attack", "swap"]
 GLYPH_A = [".#.", "#.#", "###", "#.#", "#.#"]
 GLYPH_B = ["##.", "#.#", "##.", "#.#", "##."]
 
@@ -520,7 +840,13 @@ def button(kind):
             elif d <= 11.5:
                 img.putpixel((x, y), (24, 16, 32, 200))
     ink = (24, 16, 32, 230)
-    if kind in ("left", "right"):
+    if kind == "swap":
+        for x in range(6, 18):
+            img.putpixel((x, 9), ink); img.putpixel((x, 14), ink)
+        for i in range(1, 4):
+            img.putpixel((17 - i, 9 - i), ink); img.putpixel((17 - i, 9 + i), ink)
+            img.putpixel((6 + i, 14 - i), ink); img.putpixel((6 + i, 14 + i), ink)
+    elif kind in ("left", "right"):
         for i in range(6):
             for y in range(12 - i, 12 + i):
                 x = 8 + i if kind == "left" else 15 - i
@@ -541,14 +867,21 @@ def main():
     save(sheet([tigey(p) for p in TIGEY_FRAMES], TIGEY_FW, TIGEY_FH), "tigey.png")
     save(sheet([bunny(p) for p in BUNNY_FRAMES], 24, 24), "bunny.png")
     save(sheet([fx(p) for p in FX_FRAMES], 16, 16), "fx.png")
-    save(rock_small(), "rock.png")
-    save(boulder(), "boulder.png")
+    save(sheet([rock_small(f) for f in ROCK_FRAMES], 16, 16), "rock.png")
+    save(sheet([boulder(f) for f in BOULDER_FRAMES], 32, 32), "boulder.png")
     save(debris(), "debris.png")
+    save(wood_debris(), "wood_debris.png")
+    save(sheet([ellie(p) for p in ELLIE_FRAMES], TIGEY_FW, TIGEY_FH), "ellie.png")
+    save(sheet([bear(p) for p in BEAR_FRAMES], BEAR_FW, BEAR_FH), "bear.png")
+    save(sheet([jessica(p) for p in JESSICA_FRAMES], 24, 24), "jessica.png")
+    save(cage(), "cage.png")
+    save(crate(), "crate.png")
+    save(bone(), "bone.png")
+    save(water(), "water.png")
     save(sheet([tile(t) for t in TILE_ORDER], 16, 16), "tiles.png")
     save(hills(), "hills.png")
     save(cloud(), "cloud.png")
     save(star(), "star.png")
-    save(hearts(), "hearts.png")
     save(font(), "font.png")
     save(sheet([button(b) for b in BUTTON_ORDER], 24, 24), "buttons.png")
     icon = Image.new("RGBA", (24, 24), PAL["K"] + (255,))

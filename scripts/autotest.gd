@@ -1,28 +1,28 @@
 extends Node
 ## Automated playtest bot. Run:  godot -- --autotest   (add --shots to also save screenshots)
-## Drives Tigey through the demo and checks: rock breaks, bunny is defeated, boulder is cleared.
+## Checks: rock breaks, bunny punched out, boulder broken in 3 punches, swap to Ellie,
+## Ellie's water defeats a bunny, crate pick-up + throw brings the lost buddy back,
+## Big Teddy is defeated and Jessica is freed.
 ## Prints AUTOTEST PASS / AUTOTEST FAIL and exits with code 0 / 1.
 
 var main: Node
-var _frame := 0
 var _phase := "walk_to_rock"
-var _phase_frames := 0
-var _rocks_at_start := 0
-var _bunnies_at_start := 0
+var _f := 0
+var _count := 0
 var _results := {}
+var _order := ["rock_broken", "bunny_punched", "boulder_broken", "swapped_to_ellie",
+	"water_defeats_bunny", "crate_picked_up", "crate_brings_buddy_back", "boss_defeated", "jessica_freed"]
 var _shots := false
 
 
 func _ready() -> void:
-	_rocks_at_start = main.rocks.size()
-	_bunnies_at_start = main.bunnies.size()
-	main.player.health = 99   # test the mechanics, not the difficulty (avoids flaky reloads)
+	main.test_invuln = true   # test the mechanics, not the difficulty
 	_shots = "--shots" in OS.get_cmdline_user_args() and DisplayServer.get_name() != "headless"
-	print("AUTOTEST start: rocks=%d bunnies=%d" % [_rocks_at_start, _bunnies_at_start])
+	print("AUTOTEST start: rocks=%d bunnies=%d crates=%d" % [main.rocks.size(), main.bunnies.size(), main.crates.size()])
 
 
 func _release_all() -> void:
-	for a in ["move_left", "move_right", "jump", "punch"]:
+	for a in ["move_left", "move_right", "jump", "attack", "swap"]:
 		Input.action_release(a)
 
 
@@ -33,8 +33,16 @@ func _tap(action: String) -> void:
 
 func _goto(p: String) -> void:
 	_release_all()
+	print("AUTOTEST phase: ", p)
 	_phase = p
-	_phase_frames = 0
+	_f = 0
+
+
+func _teleport(x: float) -> void:
+	var h = main.hero
+	h.position = Vector2(x, 112)
+	h.velocity = Vector2.ZERO
+	h.history.clear()
 
 
 func _shot(name: String) -> void:
@@ -42,82 +50,147 @@ func _shot(name: String) -> void:
 		await RenderingServer.frame_post_draw
 		var img := get_viewport().get_texture().get_image()
 		img.save_png("user://shot_%s.png" % name)
-		print("AUTOTEST shot saved: ", ProjectSettings.globalize_path("user://shot_%s.png" % name))
+
+
+func _face(dx: float) -> bool:
+	var h = main.hero
+	var want := 1 if dx > 0 else -1
+	if h.facing != want:
+		Input.action_press("move_right" if want > 0 else "move_left")
+		return false
+	Input.action_release("move_left")
+	Input.action_release("move_right")
+	return true
 
 
 func _physics_process(_d: float) -> void:
-	_frame += 1
-	_phase_frames += 1
-	var p = main.player
+	_f += 1
+	var h = main.hero
 	match _phase:
 		"walk_to_rock":
-			if _phase_frames == 20:
+			if _f == 20:
 				_shot("01_start")
 			Input.action_press("move_right")
-			if p.position.x >= 136.0 or _phase_frames > 300:
+			if h.position.x >= 136.0 or _f > 300:
+				_count = main.rocks.size()
 				_goto("punch_rock")
 		"punch_rock":
-			if _phase_frames == 5:
-				_tap("punch")
-			if _phase_frames == 10:
+			if _f == 5:
+				_tap("attack")
+			if _f == 12:
 				_shot("02_punch")
-			if _phase_frames == 40:
-				_results["rock_broken"] = main.rocks.size() == _rocks_at_start - 1
+			if _f == 45:
+				_results["rock_broken"] = main.rocks.size() == _count - 1
+				_count = main.bunnies.size()
 				_goto("hunt_bunny")
 		"hunt_bunny":
-			var near := _nearest_bunny(p)
-			if near == null:
-				_results["bunny_defeated"] = main.bunnies.size() < _bunnies_at_start
-				_goto("clear_boulder")
-			elif _phase_frames > 900:
-				_results["bunny_defeated"] = false
-				_goto("clear_boulder")
+			var near := _nearest(main.bunnies, h, 300.0)
+			if near == null or main.bunnies.size() < _count or _f > 900:
+				_results["bunny_punched"] = main.bunnies.size() < _count
+				_count = main.rocks.size()
+				_goto("break_boulder")
 			else:
-				var dx: float = near.position.x - p.position.x
+				var dx: float = near.position.x - h.position.x
 				if absf(dx) > 18.0:
 					Input.action_release("move_left" if dx > 0 else "move_right")
 					Input.action_press("move_right" if dx > 0 else "move_left")
-				else:
-					_release_all()
-					if p.facing != (1 if dx > 0 else -1):
-						Input.action_press("move_right" if dx > 0 else "move_left")
-					elif _phase_frames % 20 == 0:
-						_tap("punch")
-						if _phase_frames % 60 == 0:
-							_shot("03_bunny")
-		"clear_boulder":
-			Input.action_press("move_right")
-			if _phase_frames % 50 == 1:
-				Input.action_press("jump")
-			if _phase_frames % 50 == 30:
-				Input.action_release("jump")
-			if _phase_frames == 60:
-				_shot("04_boulder")
-			if p.position.x > 16 * 16 + 40 or _phase_frames > 600:
-				_results["boulder_cleared"] = p.position.x > 16 * 16 + 40
+				elif _face(dx) and _f % 20 == 0:
+					_tap("attack")
+					_shot("03_bunny")
+		"break_boulder":
+			if h.position.x < 226.0 and _f < 300:
+				Input.action_press("move_right")
+			else:
+				Input.action_release("move_right")
+				if _f % 25 == 0:
+					_tap("attack")
+				if main.rocks.size() < _count or _f > 500:
+					_results["boulder_broken"] = main.rocks.size() < _count
+					_goto("swap")
+		"swap":
+			if _f == 30:
+				_tap("swap")
+			if _f == 45:
+				_results["swapped_to_ellie"] = h.leader() == "ellie"
+				_shot("04_swapped")
+				_teleport(800.0)   # past the rock at column 46 (water splashes off rocks)
+				_count = main.bunnies.size()
+				_goto("water")
+		"water":
+			var near := _nearest(main.bunnies, h, 400.0)
+			if near != null and _face(near.position.x - h.position.x) and _f % 20 == 0:
+				_tap("attack")
+			if _f == 50:
+				_shot("05_water")
+			if main.bunnies.size() < _count or _f > 900:
+				_results["water_defeats_bunny"] = main.bunnies.size() < _count
+				h.party.resize(1)          # simulate losing the buddy
+				_teleport(560.0)
+				_goto("crate")
+		"crate":
+			if _f < 120 and main.crate_touching(h.body_rect()) == null and h.carrying == null:
+				Input.action_press("move_right")
+			elif _f < 200 and h.carrying == null:
+				Input.action_release("move_right")
+				if _f % 10 == 0:
+					_tap("attack")
+			if h.carrying != null and not _results.has("crate_picked_up"):
+				_results["crate_picked_up"] = true
+				_shot("06_carry")
+				_f = 200
+			if _f == 215 and h.carrying != null:
+				h.facing = -1
+				_tap("attack")
+			if _f == 290:
+				_results["crate_brings_buddy_back"] = h.party.size() == 2
+				_teleport(main._arena_left - 30.0)
+				_goto("boss")
+		"boss":
+			var b = main.boss
+			if not main._arena_locked:
+				Input.action_press("move_right")
+			elif _f > 30 and b != null and is_instance_valid(b):
+				Input.action_release("move_right")
+				if h.leader() != "ellie" and h.party.size() == 2:
+					if _f % 30 == 0:
+						_tap("swap")
+				elif _face(b.position.x - h.position.x) and _f % 18 == 0:
+					_tap("attack")
+				if _f % 240 == 0:
+					_shot("07_boss_%d" % (_f / 240))
+			if main.jessica_free:
+				_results["boss_defeated"] = true
+				_results["jessica_freed"] = true
+				_goto("rescued")
+			elif _f > 2700:
+				_results["boss_defeated"] = main.boss == null
+				_results["jessica_freed"] = false
+				_goto("done")
+		"rescued":
+			if _f == 90:
+				_shot("08_rescued")
 				_goto("done")
 		"done":
-			_shot("05_end")
 			_finish()
 			_phase = "finished"
 
 
-func _nearest_bunny(p) -> Node:
+func _nearest(list: Array, h, max_dx: float) -> Node:
 	var best: Node = null
-	for b in main.bunnies:
-		if is_instance_valid(b) and b.alive and b.position.x < 300.0:
-			if best == null or absf(b.position.x - p.position.x) < absf(best.position.x - p.position.x):
+	for b in list:
+		if is_instance_valid(b) and b.alive and absf(b.position.x - h.position.x) < max_dx:
+			if best == null or absf(b.position.x - h.position.x) < absf(best.position.x - h.position.x):
 				best = b
 	return best
 
 
 func _finish() -> void:
 	var ok := true
-	for k in ["rock_broken", "bunny_defeated", "boulder_cleared"]:
+	for k in _order:
 		var v: bool = _results.get(k, false)
 		print("AUTOTEST %s: %s" % [k, "ok" if v else "FAILED"])
 		ok = ok and v
-	print("AUTOTEST hits taken: %d" % (99 - main.player.health))
+	print("AUTOTEST bones collected: %d" % main.bones)
 	print("AUTOTEST PASS" if ok else "AUTOTEST FAIL")
 	await get_tree().create_timer(0.3).timeout
 	get_tree().quit(0 if ok else 1)

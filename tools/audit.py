@@ -42,7 +42,7 @@ def gd_files():
 
 def gd_const(src, name):
     m = re.search(rf"^const {name}\s*:?=\s*(.+)$", src, re.M)
-    return m.group(1).strip() if m else None
+    return m.group(1).split("#")[0].strip() if m else None
 
 
 def art_lists():
@@ -72,6 +72,8 @@ art = art_lists()
 player = read("scripts/player.gd")
 bunny = read("scripts/bunny.gd")
 fx = read("scripts/fx.gd")
+bear_gd = read("scripts/bear.gd")
+rock_gd = read("scripts/rock.gd")
 main = read("scripts/main.gd")
 font = read("scripts/pixel_font.gd")
 sheets = [
@@ -79,7 +81,14 @@ sheets = [
     ("assets/bunny.png", 24, "BUNNY_FRAMES", gd_const(bunny, "FRAME_COUNT"), "bunny.gd FRAME_COUNT"),
     ("assets/fx.png", 16, "FX_FRAMES", gd_const(fx, "FX_FRAME_COUNT"), "fx.gd FX_FRAME_COUNT"),
     ("assets/tiles.png", 16, "TILE_ORDER", gd_const(main, "TILE_COUNT"), "main.gd TILE_COUNT"),
+    ("assets/ellie.png", 28, "ELLIE_FRAMES", gd_const(player, "FRAME_COUNT"), "player.gd FRAME_COUNT (shared by Ellie)"),
+    ("assets/bear.png", 48, "BEAR_FRAMES", gd_const(bear_gd, "FRAME_COUNT"), "bear.gd FRAME_COUNT"),
+    ("assets/jessica.png", 24, "JESSICA_FRAMES", gd_const(main, "JESSICA_FRAME_COUNT"), "main.gd JESSICA_FRAME_COUNT"),
+    ("assets/rock.png", 16, "ROCK_FRAMES", gd_const(rock_gd, "ROCK_FRAME_COUNT"), "rock.gd ROCK_FRAME_COUNT"),
+    ("assets/boulder.png", 32, "BOULDER_FRAMES", gd_const(rock_gd, "BOULDER_FRAME_COUNT"), "rock.gd BOULDER_FRAME_COUNT"),
 ]
+if art.get("TIGEY_FRAMES") != [f.replace("spit", "punch") for f in art.get("ELLIE_FRAMES", [])]:
+    fail("TIGEY_FRAMES and ELLIE_FRAMES must have the same layout (player.gd uses one set of frame indices)")
 for png, fw, listname, gd_val, gd_name in sheets:
     frames = art.get(listname)
     if frames is None:
@@ -122,7 +131,7 @@ def _png_pixels(rel):
     return rows, w, h
 
 for png, fw, listname, _, _ in sheets:
-    if png.endswith("tiles.png"):
+    if not any(png.endswith(n) for n in ("tigey.png", "ellie.png", "bunny.png", "bear.png", "jessica.png")):
         continue
     rows, w, h = _png_pixels(png)
     if rows is None:
@@ -138,9 +147,11 @@ for png, fw, listname, _, _ in sheets:
                 fail(f"{png} frame {f} ({art[listname][f]}) touches the {side} edge - art is being clipped")
 
 # every frame index used in a script must be inside its sheet
-for rel, src, listname in (("scripts/player.gd", player, "TIGEY_FRAMES"), ("scripts/bunny.gd", bunny, "BUNNY_FRAMES")):
+for rel, src, listname in (("scripts/player.gd", player, "TIGEY_FRAMES"), ("scripts/bunny.gd", bunny, "BUNNY_FRAMES"),
+                           ("scripts/bear.gd", bear_gd, "BEAR_FRAMES"), ("scripts/main.gd", main, "JESSICA_FRAMES")):
     count = len(art.get(listname, []))
-    for name, val in re.findall(r"^const (F_\w+)\s*:?=\s*(.+)$", src, re.M):
+    pattern = r"^const (J_\w+)\s*:?=\s*(.+)$" if listname == "JESSICA_FRAMES" else r"^const (F_\w+)\s*:?=\s*(.+)$"
+    for name, val in re.findall(pattern, src, re.M):
         for n in re.findall(r"\d+", val):
             if int(n) >= count:
                 fail(f"{rel}: {name} uses frame {n} but the sheet only has {count} frames")
@@ -148,7 +159,7 @@ if art.get("FONT_ORDER") != (gd_const(font, "ORDER") or "").strip('"'):
     fail("pixel_font.gd ORDER does not match tools/make_art.py FONT_ORDER")
 buttons = art.get("BUTTON_ORDER", [])
 gd_buttons = re.findall(r'"(\w+)"', gd_const(main, "BUTTON_ACTIONS") or "")
-expected = {"left": "move_left", "right": "move_right", "jump": "jump", "punch": "punch"}
+expected = {"left": "move_left", "right": "move_right", "jump": "jump", "attack": "attack", "swap": "swap"}
 if [expected.get(b, b) for b in buttons] != gd_buttons:
     fail(f"main.gd BUTTON_ACTIONS {gd_buttons} does not match make_art.py BUTTON_ORDER {buttons}")
 
@@ -158,14 +169,24 @@ rows = re.findall(r'"([^"]*)"', lv.group(1)) if lv else []
 if len(rows) != 9:
     fail(f"LEVEL should have 9 rows (144px tall screen), has {len(rows)}")
 joined = "".join(rows)
-for ch in sorted(set(joined) - set(".#=PbrB*ft")):
+for ch in sorted(set(joined) - set(".#=PbrBcTJft")):
     fail(f"LEVEL uses unknown character '{ch}'")
-if joined.count("P") != 1:
-    fail(f"LEVEL needs exactly one P (Tigey start), has {joined.count('P')}")
-if joined.count("*") != 1:
-    fail(f"LEVEL needs exactly one * (goal), has {joined.count('*')}")
+for ch, what in (("P", "hero start"), ("T", "Big Teddy boss"), ("J", "Jessica's cage")):
+    if joined.count(ch) != 1:
+        fail(f"LEVEL needs exactly one {ch} ({what}), has {joined.count(ch)}")
 if "b" not in joined:
     fail("LEVEL has no bunny")
+arena = re.search(r"const ARENA_COL := (\d+)", main)
+if not arena:
+    fail("main.gd ARENA_COL missing")
+elif rows:
+    col = int(arena.group(1))
+    for ch in "TJ":
+        pos = [r.find(ch) for r in rows if ch in r]
+        if pos and pos[0] < col:
+            fail(f"LEVEL: {ch} is at column {pos[0]}, left of the boss arena (ARENA_COL {col})")
+    if "c" not in "".join(r[col:] for r in rows):
+        fail("boss arena has no buddy crate (c) - a lost buddy could never come back for the boss")
 
 # 4. input actions used anywhere are registered --------------------------------
 defined = set(re.findall(r'^\s*"(\w+)":\s*\[KEY_', main, re.M))
@@ -188,6 +209,8 @@ for rel in gd_files():
     if rel.endswith("main.gd"):
         continue
     for name in re.findall(r"\bmain\.(\w+)", read(rel)):
+        if name == "gd":
+            continue   # "main.gd" mentioned in a comment
         if name not in main_funcs and name not in main_props:
             fail(f"{rel}: calls main.{name} but main.gd has no such function/variable")
 

@@ -1,0 +1,153 @@
+extends CharacterBody2D
+## Big Teddy - the level 1 boss holding Jessica hostage.
+## Pattern: stomp toward Tigey -> crouch -> leap at him -> land (screen shake) -> rest. Faster when hurt.
+## 6 hits to defeat (punch or water). Touching him costs the leader. Node origin = bottom-centre.
+
+const TEX := preload("res://assets/bear.png")
+# MUST match BEAR_FRAMES in tools/make_art.py
+const FRAME_COUNT := 8
+const F_IDLE := [0, 1]
+const F_WALK := [2, 3]
+const F_CROUCH := 4
+const F_JUMP := 5
+const F_HURT := 6
+const F_DIZZY := 7
+
+const MAX_HP := 6
+const GRAVITY := 700.0
+
+var main: Node
+var hp := MAX_HP
+var active := false
+var alive := true
+var facing := -1
+var state := "wait"
+
+var _t := 0.0
+var _invuln := 0.0
+var _anim_t := 0.0
+var _airborne := false
+var _sprite: Sprite2D
+
+
+func _ready() -> void:
+	collision_layer = 4
+	collision_mask = 1
+	var shape := RectangleShape2D.new()
+	shape.size = Vector2(30, 34)
+	var cs := CollisionShape2D.new()
+	cs.shape = shape
+	cs.position = Vector2(0, -17)
+	add_child(cs)
+	_sprite = Sprite2D.new()
+	_sprite.texture = TEX
+	_sprite.hframes = FRAME_COUNT
+	_sprite.position = Vector2(0, -25)   # 48x52 frame; feet outline on row 49
+	add_child(_sprite)
+
+
+func body_rect() -> Rect2:
+	return Rect2(position + Vector2(-14, -34), Vector2(28, 34))
+
+
+func enraged() -> bool:
+	return hp <= MAX_HP / 2
+
+
+func activate() -> void:
+	active = true
+	state = "walk"
+	_t = 1.0
+
+
+func hit(dir: int) -> bool:
+	if not active or not alive or _invuln > 0.0:
+		return false
+	hp -= 1
+	_invuln = 0.6
+	main.play_sfx_hook("boss_hit")
+	if hp <= 0:
+		alive = false
+		state = "dizzy"
+		velocity = Vector2(dir * 40.0, -120.0)
+		main.on_boss_defeated()
+	else:
+		state = "hurt"
+		_t = 0.3
+		if is_on_floor():
+			velocity = Vector2(dir * 60.0, -100.0)
+	return true
+
+
+func _physics_process(delta: float) -> void:
+	velocity.y = minf(velocity.y + GRAVITY * delta, 320.0)
+	_invuln = maxf(_invuln - delta, 0.0)
+	var hero = main.hero
+	var dx: float = hero.position.x - position.x
+	match state:
+		"wait":
+			velocity.x = 0.0
+		"walk":
+			facing = 1 if dx > 0.0 else -1
+			velocity.x = facing * (42.0 if enraged() else 28.0)
+			_t -= delta
+			if _t <= 0.0:
+				state = "crouch"
+				_t = 0.25 if enraged() else 0.4
+		"crouch":
+			velocity.x = move_toward(velocity.x, 0.0, 600.0 * delta)
+			_t -= delta
+			if _t <= 0.0:
+				state = "air"
+				_airborne = false
+				velocity = Vector2(clampf(dx / 0.85, -115.0, 115.0), -300.0)
+		"air":
+			if not is_on_floor():
+				_airborne = true
+			elif _airborne and velocity.y >= 0.0:
+				state = "rest"
+				_t = 0.45 if enraged() else 0.75
+				velocity.x = 0.0
+				main.on_boss_landed(position)
+		"rest":
+			velocity.x = move_toward(velocity.x, 0.0, 600.0 * delta)
+			_t -= delta
+			if _t <= 0.0:
+				state = "walk"
+				_t = 1.0 if enraged() else 1.4
+		"hurt":
+			velocity.x = move_toward(velocity.x, 0.0, 300.0 * delta)
+			_t -= delta
+			if _t <= 0.0:
+				state = "walk"
+				_t = 0.8
+		"dizzy":
+			velocity.x = move_toward(velocity.x, 0.0, 200.0 * delta)
+	move_and_slide()
+	if state == "walk" and is_on_wall():
+		_t = 0.0
+	_animate(delta)
+
+
+func _animate(delta: float) -> void:
+	_anim_t += delta
+	var f: int
+	match state:
+		"walk":
+			f = F_WALK[int(_anim_t * (8.0 if enraged() else 5.0)) % 2]
+		"crouch":
+			f = F_CROUCH
+		"air":
+			f = F_JUMP
+		"hurt":
+			f = F_HURT
+		"dizzy":
+			f = F_DIZZY
+		_:
+			f = F_IDLE[int(_anim_t * 2.0) % 2]
+	_sprite.frame = f
+	_sprite.flip_h = facing < 0
+	if _invuln > 0.0 and alive:
+		_sprite.modulate = Color(1, 0.5, 0.5) if int(_invuln * 30.0) % 2 == 0 else Color.WHITE
+	else:
+		_sprite.modulate = Color.WHITE

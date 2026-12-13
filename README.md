@@ -25,20 +25,24 @@ Note: GitHub only hosts Pages for a **private** repo on a paid plan (GitHub Pro 
 
 | Action | Keyboard | Gamepad | iPhone (on-screen) |
 |---|---|---|---|
-| Walk | ← → or A D | D-pad / left stick | ◀ ▶ buttons |
-| Jump (hold for higher) | Z, Space, ↑ or W | A | **A** button |
-| Punch | X, J or C | X or B | **B** button |
+| Walk | ← → or A D | D-pad / left stick | ◀ ▶ |
+| Jump (hold for higher) | Z, Space, ↑ or W | A | **A** |
+| Attack / pick up / throw crate | X or J | X or B | **B** |
+| Swap Tigey ⇄ Ellie | C, Shift or L | Y, RB or Select | **SWAP** |
 
-On iPhone, tap the game once first so it can take touch input. Turn the phone sideways for a bigger picture.
+On iPhone held upright, the game fills the top of the screen and the buttons sit below it, Game Boy style. Turned sideways, the buttons float over the game. Tap the game once first so it accepts touch.
 
 ## What's in the demo
-- Tigey walks, jumps (tap = short hop, hold = full jump) and punches, on the ground or in mid-air.
-- Small grey rocks break with one punch. Big boulders are solid: jump on them. Punching one just makes it shake.
-- Irritated bunnies hop around their spot and hop at Tigey when he gets close. Two punches defeat one. Touching one costs a heart.
-- 3 hearts. Falling into the pit costs a heart and puts you back on safe ground. Reach the star to finish the demo.
+- **Tigey + Ellie (Donkey Kong Country style):** the one you control leads and the other follows. Getting hit knocks the leader away and the follower takes over. Get hit with only one left and it's game over. Swap any time with SWAP.
+- **Tigey** punches: short range, and breaks rocks. **Ellie** spits water: long range, but it just splashes off rocks.
+- **Buddy crates:** walk into one and press attack to pick it up, then press attack again to throw it. When it smashes, whichever buddy is missing jumps out. Thrown crates also hurt enemies and crack rocks.
+- **Rocks** crack and shatter: small rocks take 1 punch, boulders take 3. Each hides 0-3 **bones** to collect (counter at top left).
+- **Irritated bunnies** hop at you. Two hits defeat one.
+- **Boss: Big Teddy** guards the end of the level with **Jessica the bunny** locked in a cage. He stomps toward you, crouches, and leaps at you. After 3 hits he gets faster. 6 hits beats him, the cage breaks, and Jessica is saved.
+- Falling in the pit costs your leader and puts you back on safe ground.
 
 ## For the programmer
 - `tools/make_art.py` draws every sprite in code (original pixel art; Pillow needed). Re-run it after changing art.
 - `tools/audit.py` is a static check with no installs needed. CI runs it first.
-- `scripts/autotest.gd` is a robot playtester. CI runs `godot --headless -- --autotest` and fails the build unless the rock breaks, a bunny is defeated and the boulder is cleared.
-- Sound hook: `main.gd → play_sfx_hook(name)` is called for jump, punch, hit, rock_break, clink, hurt, defeat and win. That's where music and SFX plug in.
+- `scripts/autotest.gd` is a robot playtester. CI runs `godot --headless -- --autotest` and fails the build unless every mechanic works: rock and boulder break, punch and water defeat bunnies, swap works, a thrown crate brings the buddy back, Big Teddy goes down and Jessica is freed. Add `--touch` to show the phone buttons on a desktop.
+- Sound hook: `main.gd → play_sfx_hook(name)` is called for jump, punch, spit, hit, clink, rock_break, bone, pick_up, throw, crate_break, buddy_join, swap, hurt, defeat, boss_intro, boss_hit, boss_land, boss_defeat and win. That's where music and SFX plug in.

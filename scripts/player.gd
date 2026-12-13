@@ -1,16 +1,20 @@
 extends CharacterBody2D
-## Tigey: walk, variable-height jump, punch (ground or air), hurt knockback.
+## The hero party, Donkey Kong Country style: Tigey + Ellie. party[0] is the leader (the one you control);
+## party[1], if present, is the follower drawn by main.gd. Getting hit loses the leader; with one left, a hit is fatal.
+## Tigey punches (short range, breaks rocks). Ellie spits water (long range, doesn't break rocks).
 ## Node origin = bottom-centre of the feet.
 
-const TEX := preload("res://assets/tigey.png")
-
-# Frame indices in assets/tigey.png - MUST match TIGEY_FRAMES in tools/make_art.py
+const TEXTURES := {
+	"tigey": preload("res://assets/tigey.png"),
+	"ellie": preload("res://assets/ellie.png"),
+}
+# Frame indices - both sheets share this layout. MUST match TIGEY_FRAMES / ELLIE_FRAMES in tools/make_art.py
 const FRAME_COUNT := 12
 const F_IDLE := [0, 1]
 const F_WALK := [2, 3, 4, 5]
 const F_JUMP := 6
 const F_FALL := 7
-const F_PUNCH := [8, 9, 10]
+const F_ATTACK := [8, 9, 10]
 const F_HURT := 11
 
 const WALK_SPEED := 66.0
@@ -23,26 +27,27 @@ const JUMP_CUT := 0.45
 const MAX_FALL := 260.0
 const COYOTE := 0.08
 const JUMP_BUFFER := 0.12
-const PUNCH_TIME := 0.30
-const PUNCH_ACTIVE_FROM := 0.07
-const PUNCH_ACTIVE_TO := 0.19
+const ATTACK_TIME := 0.30
+const ATTACK_ACTIVE_FROM := 0.07
+const ATTACK_ACTIVE_TO := 0.19
 const PUNCH_LUNGE := 45.0
-const HURT_TIME := 0.45
-const INVULN_TIME := 1.3
-const MAX_HEALTH := 3
+const HURT_TIME := 0.3
+const INVULN_TIME := 1.5
 
 var main: Node
+var party: Array = ["tigey", "ellie"]
 var facing := 1
-var health := MAX_HEALTH
 var dead := false
 var controls_locked := false
 var last_safe := Vector2.ZERO
+var carrying: Node = null
+var history: Array = []      # recent positions, newest last (follower trails these)
 
 var _coyote := 0.0
 var _jump_buffer := 0.0
 var _jump_held := false
-var _punch_t := -1.0
-var _punch_landed := false
+var _attack_t := -1.0
+var _attack_done := false
 var _lunged := false
 var _hurt_t := 0.0
 var _invuln_t := 0.0
@@ -61,15 +66,23 @@ func _ready() -> void:
 	cs.position = Vector2(0, -7.5)
 	add_child(cs)
 	_sprite = Sprite2D.new()
-	_sprite.texture = TEX
 	_sprite.hframes = FRAME_COUNT
 	_sprite.position = Vector2(0, -14)   # 28x28 frame, feet on its bottom row
 	add_child(_sprite)
+	_refresh_texture()
 	last_safe = position
 
 
-func is_punching() -> bool:
-	return _punch_t >= 0.0
+func leader() -> String:
+	return party[0]
+
+
+func follower() -> String:
+	return party[1] if party.size() > 1 else ""
+
+
+func is_attacking() -> bool:
+	return _attack_t >= 0.0
 
 
 func body_rect() -> Rect2:
@@ -79,6 +92,10 @@ func body_rect() -> Rect2:
 func punch_rect() -> Rect2:
 	var x := 3.0 if facing > 0 else -19.0
 	return Rect2(position + Vector2(x, -15), Vector2(16, 11))
+
+
+func _refresh_texture() -> void:
+	_sprite.texture = TEXTURES[leader()]
 
 
 func _physics_process(delta: float) -> void:
@@ -97,19 +114,18 @@ func _physics_process(delta: float) -> void:
 		_hurt_t -= delta
 		velocity.x = move_toward(velocity.x, 0.0, 250.0 * delta)
 	else:
-		if can_act and Input.is_action_just_pressed("punch") and not is_punching():
-			_punch_t = 0.0
-			_punch_landed = false
-			_lunged = false
-			main.play_sfx_hook("punch")
+		if can_act and Input.is_action_just_pressed("attack") and not is_attacking():
+			_on_attack_pressed()
+		if can_act and Input.is_action_just_pressed("swap"):
+			_try_swap()
 
-		var planted := is_punching() and is_on_floor()
+		var planted := is_attacking() and is_on_floor()
 		var target := 0.0 if planted else input_x * WALK_SPEED
 		var accel := ACCEL if is_on_floor() else AIR_ACCEL
 		if input_x == 0.0 or planted:
 			accel = FRICTION if is_on_floor() else AIR_ACCEL * 0.5
 		velocity.x = move_toward(velocity.x, target, accel * delta)
-		if input_x != 0.0 and not is_punching():
+		if input_x != 0.0 and not is_attacking():
 			facing = 1 if input_x > 0.0 else -1
 
 		if _jump_buffer > 0.0 and _coyote > 0.0:
@@ -125,20 +141,14 @@ func _physics_process(delta: float) -> void:
 		if velocity.y >= 0.0:
 			_jump_held = false
 
-	if is_punching():
-		_punch_t += delta
-		if _punch_t >= PUNCH_ACTIVE_FROM and not _lunged:
-			_lunged = true
-			if is_on_floor():
-				velocity.x = facing * PUNCH_LUNGE
-		if _punch_t >= PUNCH_ACTIVE_FROM and _punch_t <= PUNCH_ACTIVE_TO and not _punch_landed:
-			if main.resolve_punch(punch_rect(), facing):
-				_punch_landed = true
-		if _punch_t >= PUNCH_TIME:
-			_punch_t = -1.0
+	if is_attacking():
+		_update_attack(delta)
 
 	move_and_slide()
 
+	history.append(position)
+	if history.size() > 40:
+		history.pop_front()
 	if is_on_floor() and main.is_safe_ground(position):
 		last_safe = position
 	if position.y > main.VIEW.y + 32.0 and not dead:
@@ -152,29 +162,101 @@ func _physics_process(delta: float) -> void:
 	_animate(delta)
 
 
-func take_hit(from_x: float) -> void:
-	if _invuln_t > 0.0 or dead or controls_locked:
+func _on_attack_pressed() -> void:
+	if carrying:
+		carrying.throw(facing)
+		carrying = null
+		main.play_sfx_hook("throw")
 		return
-	health -= 1
-	_hurt_t = HURT_TIME
-	_invuln_t = INVULN_TIME
-	_punch_t = -1.0
+	if is_on_floor():
+		var c: Node = main.crate_touching(body_rect())
+		if c:
+			carrying = c
+			c.pick_up(self)
+			main.play_sfx_hook("pick_up")
+			return
+	_attack_t = 0.0
+	_attack_done = false
+	_lunged = false
+	main.play_sfx_hook("punch" if leader() == "tigey" else "spit")
+
+
+func _update_attack(delta: float) -> void:
+	_attack_t += delta
+	if leader() == "tigey":
+		if _attack_t >= ATTACK_ACTIVE_FROM and not _lunged:
+			_lunged = true
+			if is_on_floor():
+				velocity.x = facing * PUNCH_LUNGE
+		if _attack_t >= ATTACK_ACTIVE_FROM and _attack_t <= ATTACK_ACTIVE_TO and not _attack_done:
+			if main.resolve_punch(punch_rect(), facing):
+				_attack_done = true
+	else:
+		if _attack_t >= ATTACK_ACTIVE_FROM and not _attack_done:
+			_attack_done = true
+			main.spawn_water(position + Vector2(facing * 12, -13), facing)
+	if _attack_t >= ATTACK_TIME:
+		_attack_t = -1.0
+
+
+func _try_swap() -> void:
+	if party.size() < 2 or carrying or is_attacking():
+		return
+	party.reverse()
+	_refresh_texture()
+	main.on_swapped()
+
+
+func join(member: String) -> void:
+	if party.has(member):
+		push_error("join(): %s is already in the party" % member)
+		return
+	party.append(member)
+
+
+func take_hit(from_x: float) -> void:
+	if _invuln_t > 0.0 or dead or controls_locked or main.test_invuln:
+		return
 	var dir := 1 if position.x >= from_x else -1
-	facing = -dir
-	velocity = Vector2(dir * 110.0, -150.0)
-	main.play_sfx_hook("hurt")
-	main.on_player_health_changed()
-	if health <= 0:
+	_drop_carried()
+	_attack_t = -1.0
+	if party.size() > 1:
+		var lost: String = party.pop_front()
+		_refresh_texture()
+		main.on_buddy_lost(lost, position, dir)
+		_hurt_t = HURT_TIME
+		_invuln_t = INVULN_TIME
+		facing = -dir
+		velocity = Vector2(dir * 90.0, -140.0)
+		main.play_sfx_hook("hurt")
+	else:
+		dead = true
+		_hurt_t = 99.0
+		velocity = Vector2(dir * 60.0, -200.0)
+		main.play_sfx_hook("hurt")
+		main.on_player_died()
+
+
+## Pit fall: lose the leader and come back on safe ground (or die if alone).
+func fell_in_pit() -> void:
+	_drop_carried()
+	if party.size() > 1:
+		var lost: String = party.pop_front()
+		_refresh_texture()
+		main.on_buddy_lost(lost, position + Vector2(0, -40), 1)
+		position = last_safe
+		velocity = Vector2.ZERO
+		history.clear()
+		_invuln_t = INVULN_TIME
+	else:
 		dead = true
 		main.on_player_died()
 
 
-func respawn_at(pos: Vector2) -> void:
-	position = pos
-	velocity = Vector2.ZERO
-	_hurt_t = 0.0
-	_punch_t = -1.0
-	_invuln_t = INVULN_TIME
+func _drop_carried() -> void:
+	if carrying:
+		carrying.drop()
+		carrying = null
 
 
 func _animate(delta: float) -> void:
@@ -182,13 +264,13 @@ func _animate(delta: float) -> void:
 	var f: int
 	if _hurt_t > 0.0 or dead:
 		f = F_HURT
-	elif is_punching():
-		if _punch_t < PUNCH_ACTIVE_FROM:
-			f = F_PUNCH[0]
-		elif _punch_t <= PUNCH_ACTIVE_TO:
-			f = F_PUNCH[1]
+	elif is_attacking():
+		if _attack_t < ATTACK_ACTIVE_FROM:
+			f = F_ATTACK[0]
+		elif _attack_t <= ATTACK_ACTIVE_TO:
+			f = F_ATTACK[1]
 		else:
-			f = F_PUNCH[2]
+			f = F_ATTACK[2]
 	elif not is_on_floor():
 		f = F_JUMP if velocity.y < 0.0 else F_FALL
 	elif absf(velocity.x) > 6.0:
