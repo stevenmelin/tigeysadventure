@@ -182,6 +182,10 @@ for uid in main_ids:
 pick = read("scripts/pickups.gd")
 if int(gd_const(pick, "ZAP_FRAME_COUNT") or 0) != len(art.get("ZAP_FRAMES", [])):
     fail("pickups.gd ZAP_FRAME_COUNT does not match make_art.py ZAP_FRAMES")
+if "wipe_run()" not in main.split("func on_player_died")[1].split("\nfunc ")[0]:
+    fail("on_player_died must call wipe_run() - bones and upgrades reset on death")
+if '"RESTART LEVEL"' not in overlay_src or "restart_level()" not in overlay_src:
+    fail("pause menu is missing RESTART LEVEL wired to main.restart_level()")
 js = read("web/ios_audio.js")
 if "tigeyOnVisibility" not in js or "tigeyOnVisibility" not in main:
     fail("pause-on-exit not wired: ios_audio.js must call window.tigeyOnVisibility and main.gd must register it")

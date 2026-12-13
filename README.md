@@ -51,12 +51,13 @@ On iPhone held upright, the game fills the top of the screen and the buttons sit
 ## What's in the demo
 - **Tigey + Ellie (Donkey Kong Country style):** the one you control leads and the other follows. Getting hit knocks the leader away and the follower takes over. Get hit with only one left and it's game over. Swap any time with SWAP.
 - **Tigey** punches: short range, and smashes rocks. **Ellie** spits water at long range, and she lifts small rocks with her trunk (press B next to one), then throws them at enemies. They shatter and drop their bones. Boulders are too heavy for her.
-- **Bone shop:** tap the bone counter (top-left), or press P / Enter / gamepad Start. Bones and upgrades are saved between deaths and visits.
+- **Bone shop:** tap the bone counter (top-left), or press P / Enter / gamepad Start. Bones and upgrades reset to zero when you die (or restart), so each run starts fresh.
   - **Zap Ball** (Ellie, 4 bones): electric spit, faster, 2x damage.
   - **Flame Punch** (Tigey, 4 bones): fire fist, 2x damage, so boulders break in 2 punches.
   - **Shield** (both, 6 bones): each buddy takes 2 hits before being knocked away. A blue ring shows while the shield is up, and it comes back when a buddy rejoins from a crate.
   - On a phone, tap an item once to select it and again to buy it. With buttons: left/right to choose, A to buy, B to close.
-- **Leaving the app:** the game pauses and goes silent when you leave the web app (home screen, app switcher, lock). Tap to keep playing.
+- **Pause menu:** tap the **II** button (top-right), or press Esc / Tab / gamepad Start. Options: Resume, Bone Shop, Sound on/off, Restart Level (asks twice; restarting also resets bones and upgrades).
+- **Leaving the app:** the game opens the pause menu and goes silent when you leave the web app (home screen, app switcher, lock).
 - **Buddy crates:** walk into one and press attack to pick it up, then press attack again to throw it. When it smashes, whichever buddy is missing jumps out. Thrown crates also hurt enemies and crack rocks.
 - **Rocks** crack and shatter: small rocks take 1 punch, boulders take 3. Each hides 0-3 **bones** to collect (counter at top left).
 - **Irritated bunnies** hop at you. Two hits defeat one.

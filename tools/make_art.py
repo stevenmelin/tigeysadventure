@@ -1009,6 +1009,14 @@ def speaker(state):
     return c.image()
 
 
+def pause_icon():
+    """16x14 HUD pause button: II"""
+    c = Canvas(16, 14)
+    c.add(Part().rect(4, 2, 6, 11, "W"))
+    c.add(Part().rect(9, 2, 11, 11, "W"))
+    return c.image()
+
+
 def pals_icon():
     """48x48 app/home-screen icon: Tigey and Ellie side by side as pals, both facing right."""
     icon = Image.new("RGBA", (48, 48), (168, 216, 248, 255))
@@ -1060,6 +1068,7 @@ def main():
     save(sheet([button(b) for b in BUTTON_ORDER], 24, 24), "buttons.png")
     save(pals_icon().resize((192, 192), Image.NEAREST), "icon.png")
     save(sheet([speaker(f) for f in SPEAKER_FRAMES], 16, 14), "speaker.png")
+    save(pause_icon(), "pause.png")
     print("art written to", OUT)
 
 

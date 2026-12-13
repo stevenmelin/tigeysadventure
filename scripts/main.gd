@@ -56,6 +56,8 @@ const VOICES := {
 const SPEAKER_TEX := preload("res://assets/speaker.png")
 const SPEAKER_FRAME_COUNT := 2   # on, off - MUST match SPEAKER_FRAMES in tools/make_art.py
 const SPEAKER_RECT := Rect2(140, 1, 18, 16)   # tap area, top-right of the game picture
+const PAUSE_TEX := preload("res://assets/pause.png")
+const PAUSE_RECT := Rect2(120, 1, 19, 16)     # II button, left of the speaker
 const SETTINGS_PATH := "user://settings.cfg"
 const SHOP_RECT := Rect2(0, 0, 38, 15)   # tap the bone counter to open the shop
 const UPGRADE_IDS := ["zap", "flame", "shield"]
@@ -106,6 +108,7 @@ const INPUT_KEYS := {
 	"swap": [KEY_C, KEY_SHIFT, KEY_L],
 	"toggle_sound": [KEY_M],
 	"shop": [KEY_P, KEY_ENTER],
+	"pause": [KEY_ESCAPE, KEY_TAB],
 }
 
 ## Survives scene reloads: once you reach Big Teddy, dying restarts at the start of the boss fight.
@@ -190,7 +193,7 @@ func _ready() -> void:
 		if not OS.has_feature("web"):
 			get_tree().create_timer(0.8).timeout.connect(_start_intro)   # web waits for the first tap (audio unlock)
 	if not boss_checkpoint:
-		_show_banner("TIGEY'S ADVENTURE", "TAP BONES FOR SHOP" if touch else "Z JUMP X ATTACK C SWAP P SHOP", 4.0)
+		_show_banner("TIGEY'S ADVENTURE", "TAP BONES FOR SHOP" if touch else "Z JUMP X ATTACK C SWAP ESC MENU", 4.0)
 	if build_id != "" and not _panel.visible:
 		_build_label_t = 5.0
 	if "--autotest" in OS.get_cmdline_user_args():
@@ -214,7 +217,7 @@ func _setup_input() -> void:
 			"move_left": [JOY_BUTTON_DPAD_LEFT], "move_right": [JOY_BUTTON_DPAD_RIGHT],
 			"jump": [JOY_BUTTON_A], "attack": [JOY_BUTTON_X, JOY_BUTTON_B],
 			"swap": [JOY_BUTTON_Y, JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_BACK],
-			"shop": [JOY_BUTTON_START],
+			"pause": [JOY_BUTTON_START],
 		}
 		for idx in pad_buttons.get(action, []):
 			var b := InputEventJoypadButton.new()
@@ -606,6 +609,29 @@ func save_progress() -> void:
 		push_error("Could not save %s (error %d)" % [SETTINGS_PATH, err])
 
 
+## Dying (or restarting) wipes this run: bones and shop upgrades go back to zero.
+func wipe_run() -> void:
+	bones = 0
+	upgrades.clear()
+	hero.refresh_upgrades()
+	save_progress()
+	_hud.queue_redraw()
+
+
+## Pause menu RESTART: back to the very start of the level, fresh run.
+func restart_level() -> void:
+	boss_checkpoint = false
+	wipe_run()
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
+func open_pause_menu() -> void:
+	if overlay.is_open() or hero.dead or _won:
+		return
+	overlay.open("pause")
+
+
 func reset_progress() -> void:
 	bones = 0
 	upgrades.clear()
@@ -683,6 +709,9 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("shop"):
 		open_shop()
 		return
+	if event.is_action_pressed("pause"):
+		open_pause_menu()
+		return
 	var pressed_at = null
 	if event is InputEventScreenTouch and event.pressed:
 		pressed_at = event.position
@@ -690,7 +719,10 @@ func _input(event: InputEvent) -> void:
 		pressed_at = event.position
 	if pressed_at != null and overlay.is_open():
 		return
-	if pressed_at != null and SPEAKER_RECT.has_point(pressed_at):
+	if pressed_at != null and PAUSE_RECT.has_point(pressed_at):
+		open_pause_menu()
+		get_viewport().set_input_as_handled()
+	elif pressed_at != null and SPEAKER_RECT.has_point(pressed_at):
 		toggle_sound()
 		get_viewport().set_input_as_handled()
 	elif pressed_at != null and SHOP_RECT.has_point(pressed_at):
@@ -915,6 +947,7 @@ func on_player_fell() -> void:
 
 func on_player_died() -> void:
 	hero.controls_locked = true
+	wipe_run()
 	stop_music(0.3)
 	play_sfx("died")
 	_show_banner("OUCH!", "TRY AGAIN", 2.0)
@@ -1077,6 +1110,7 @@ func _draw_hud() -> void:
 	_hud.draw_texture(BONE_TEX, Vector2(2, 1))
 	PixelFont.draw_text(_hud, "X%d" % bones, Vector2(17, 4))
 	_hud.draw_texture_rect_region(SPEAKER_TEX, Rect2(142, 2, 16, 14), Rect2(0 if sound_on else 16, 0, 16, 14))
+	_hud.draw_texture(PAUSE_TEX, Vector2(122, 2))
 	if _build_label_t > 0.0:
 		PixelFont.draw_text(_hud, "BUILD " + build_id.to_upper(), Vector2(2, 137), Color(1, 1, 1, 0.8))
 	if _banner_t > 0.0 and _banner != "":

@@ -1,6 +1,8 @@
 extends Node2D
-## Full-screen overlays that freeze the game: the PAUSED screen (shown when you leave the web app)
-## and the BONE SHOP (tap the bone counter, or P / Enter / gamepad Start).
+## Full-screen overlays that freeze the game:
+## - PAUSE MENU (II button, Esc/Tab, gamepad Start, or automatically when you leave the web app):
+##   RESUME / BONE SHOP / SOUND ON-OFF / RESTART LEVEL
+## - BONE SHOP (tap the bone counter, P / Enter, or from the pause menu)
 ## Runs while the game tree is paused (process_mode = ALWAYS).
 
 const PixelFont := preload("res://scripts/pixel_font.gd")
@@ -16,6 +18,9 @@ const ITEMS := [
 const CARD_Y := [22, 56, 90]
 const CARD_H := 30
 const CLOSE_RECT := Rect2(144, 2, 14, 12)
+const MENU := ["RESUME", "BONE SHOP", "SOUND", "RESTART LEVEL"]
+const MENU_Y := 40
+const MENU_H := 18
 
 var main: Node
 var mode := "none"     # none / pause / shop
@@ -70,10 +75,14 @@ func _process(delta: float) -> void:
 	if _opened_t > 0.0:
 		return
 	if mode == "pause":
-		for a in ["jump", "attack", "swap", "shop", "move_left", "move_right"]:
-			if Input.is_action_just_pressed(a):
-				close()
-				return
+		if Input.is_action_just_pressed("move_right"):
+			_select((_sel + 1) % MENU.size())
+		elif Input.is_action_just_pressed("move_left"):
+			_select((_sel + MENU.size() - 1) % MENU.size())
+		elif Input.is_action_just_pressed("jump"):
+			_menu_pick(_sel, false)
+		elif Input.is_action_just_pressed("attack") or Input.is_action_just_pressed("pause"):
+			close()
 		return
 	# shop
 	if Input.is_action_just_pressed("move_right"):
@@ -98,7 +107,11 @@ func _input(event: InputEvent) -> void:
 		return
 	get_viewport().set_input_as_handled()
 	if mode == "pause":
-		close()
+		for i in MENU.size():
+			if Rect2(24, MENU_Y + i * (MENU_H + 4), 112, MENU_H).has_point(at):
+				_select(i)
+				_menu_pick(i, true)
+				return
 		return
 	if CLOSE_RECT.grow(3).has_point(at):
 		close()
@@ -112,6 +125,29 @@ func _input(event: InputEvent) -> void:
 				_armed = i
 				_flash("TAP AGAIN TO BUY")
 			return
+
+
+## Restart asks twice (tap again / press A again) so it can't happen by accident.
+func _menu_pick(i: int, _touch: bool) -> void:
+	match MENU[i]:
+		"RESUME":
+			close()
+		"BONE SHOP":
+			mode = "shop"
+			_sel = 0
+			_armed = -1
+			_msg = ""
+			main._music.stream_paused = false
+			queue_redraw()
+		"SOUND":
+			main.toggle_sound()
+			queue_redraw()
+		"RESTART LEVEL":
+			if _armed == i:
+				main.restart_level()
+			else:
+				_armed = i
+				_flash("PRESS AGAIN TO RESTART - BONES RESET")
 
 
 func _select(i: int) -> void:
@@ -149,9 +185,18 @@ func _draw() -> void:
 	var yellow := Color(0.973, 0.847, 0.251)
 	var dim := Color(0.62, 0.6, 0.72)
 	if mode == "pause":
-		PixelFont.draw_centered(self, "PAUSED", 80, 58, yellow)
-		PixelFont.draw_centered(self, "TAP OR PRESS ANY BUTTON", 80, 72)
-		PixelFont.draw_centered(self, "TO KEEP PLAYING", 80, 80)
+		PixelFont.draw_centered(self, "PAUSED", 80, 20, yellow)
+		for i in MENU.size():
+			var y: float = MENU_Y + i * (MENU_H + 4)
+			var label: String = MENU[i]
+			if label == "SOUND":
+				label = "SOUND: " + ("ON" if main.sound_on else "OFF")
+			draw_rect(Rect2(24, y, 112, MENU_H), Color(0.22, 0.2, 0.3))
+			draw_rect(Rect2(24, y, 112, MENU_H), yellow if i == _sel else Color(0.4, 0.38, 0.5), false)
+			var col := Color(1, 0.55, 0.55) if MENU[i] == "RESTART LEVEL" else Color.WHITE
+			PixelFont.draw_centered(self, label, 80, y + 7, col)
+		var phint := "TAP TO CHOOSE" if DisplayServer.is_touchscreen_available() or main._force_touch() else "LEFT/RIGHT  A CHOOSE  B RESUME"
+		PixelFont.draw_centered(self, _msg if _msg != "" else phint, 80, 132, yellow if _msg != "" else dim)
 		return
 	PixelFont.draw_text(self, "BONE SHOP", Vector2(8, 7), yellow)
 	draw_texture(BONE_TEX, Vector2(92, 3))

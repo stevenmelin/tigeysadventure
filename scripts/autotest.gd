@@ -12,7 +12,7 @@ var _count := 0
 var _results := {}
 var _order := ["rock_broken", "bunny_punched", "boulder_broken", "swapped_to_ellie",
 	"water_defeats_bunny", "crate_picked_up", "crate_brings_buddy_back", "ellie_lifts_rock", "ellie_throws_rock",
-	"shop_buys_all", "shop_closes", "shield_absorbs_hit", "zap_ball_fires", "pause_and_resume", "boss_checkpoint_set",
+	"shop_buys_all", "shop_closes", "shield_absorbs_hit", "zap_ball_fires", "pause_and_resume", "death_wipes_run", "boss_checkpoint_set",
 	"barrel_hits_boss", "boss_defeated", "jessica_freed"]
 var _barrel_stage := 0
 var _shots := false
@@ -216,6 +216,13 @@ func _physics_process(_d: float) -> void:
 				_tap("jump")
 			if _f == 285:
 				_results["pause_and_resume"] = not get_tree().paused and not main.overlay.is_open()
+				var saved_bones: int = main.bones
+				var saved_up: Dictionary = main.upgrades.duplicate()
+				main.wipe_run()        # what dying does
+				_results["death_wipes_run"] = main.bones == 0 and main.upgrades.is_empty() and h.max_hp == 1
+				main.bones = saved_bones   # put them back so the boss test still uses the upgrades
+				main.upgrades = saved_up
+				h.refresh_upgrades()
 				_teleport(main._arena_left - 30.0)
 				_goto("boss")
 		"boss":
