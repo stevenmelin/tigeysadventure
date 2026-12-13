@@ -167,6 +167,22 @@ elif "tools/stamp_web_build.sh" not in read(".github/workflows/build-web.yml"):
     fail("CI workflow does not run tools/stamp_web_build.sh (phones would keep showing a cached old build)")
 elif "cp web/ios_audio.js build/web/" not in read(".github/workflows/build-web.yml"):
     fail("CI workflow does not copy web/ios_audio.js next to index.html")
+overlay_src = read("scripts/overlay.gd")
+shop_ids = re.findall(r'\{"id": "(\w+)"', overlay_src)
+if shop_ids != art.get("SHOP_ICONS"):
+    fail(f"overlay.gd ITEMS order {shop_ids} must match make_art.py SHOP_ICONS {art.get('SHOP_ICONS')} (icon frames)")
+main_ids = re.findall(r'"(\w+)"', gd_const(main, "UPGRADE_IDS") or "")
+if sorted(shop_ids) != sorted(main_ids):
+    fail(f"overlay.gd shop items {shop_ids} do not match main.gd UPGRADE_IDS {main_ids}")
+for uid in main_ids:
+    if f'has_upgrade("{uid}")' not in "".join(read(r) for r in gd_files()):
+        fail(f"upgrade '{uid}' can be bought but nothing in the game checks has_upgrade(\"{uid}\")")
+pick = read("scripts/pickups.gd")
+if int(gd_const(pick, "ZAP_FRAME_COUNT") or 0) != len(art.get("ZAP_FRAMES", [])):
+    fail("pickups.gd ZAP_FRAME_COUNT does not match make_art.py ZAP_FRAMES")
+js = read("web/ios_audio.js")
+if "tigeyOnVisibility" not in js or "tigeyOnVisibility" not in main:
+    fail("pause-on-exit not wired: ios_audio.js must call window.tigeyOnVisibility and main.gd must register it")
 if art.get("FONT_ORDER") != (gd_const(font, "ORDER") or "").strip('"'):
     fail("pixel_font.gd ORDER does not match tools/make_art.py FONT_ORDER")
 buttons = art.get("BUTTON_ORDER", [])
@@ -219,14 +235,16 @@ for a in gd_buttons:
         fail(f"touch button action '{a}' is not registered in main.gd INPUT_KEYS")
 
 # 5. every main.<method>() call from actor scripts exists in main.gd ----------------
+GODOT_NODE_BUILTINS = {"get_children", "get_child", "get_tree", "add_child", "remove_child", "queue_free",
+                       "get_viewport", "position", "global_position", "get", "set", "has_method", "is_inside_tree"}
 main_funcs = set(re.findall(r"^func (\w+)\(", main, re.M))
 main_props = set(re.findall(r"^(?:static var|var|const) (\w+)", main, re.M))
 for rel in gd_files():
     if rel.endswith("main.gd"):
         continue
     for name in re.findall(r"\bmain\.(\w+)", read(rel)):
-        if name == "gd":
-            continue   # "main.gd" mentioned in a comment
+        if name == "gd" or name in GODOT_NODE_BUILTINS:
+            continue   # "main.gd" in a comment, or a built-in Godot Node method/property
         if name not in main_funcs and name not in main_props:
             fail(f"{rel}: calls main.{name} but main.gd has no such function/variable")
 

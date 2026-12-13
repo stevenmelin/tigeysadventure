@@ -53,10 +53,10 @@ func body_rect() -> Rect2:
 	return Rect2(position + Vector2(-6, -12), Vector2(12, 12))
 
 
-func hit(from_dir: int) -> bool:
+func hit(from_dir: int, dmg := 1) -> bool:
 	if not alive or hurt_t > 0.0:
 		return false
-	hp -= 1
+	hp -= dmg
 	hurt_t = 0.35
 	velocity = Vector2(from_dir * 100.0, -120.0)
 	dir = -from_dir

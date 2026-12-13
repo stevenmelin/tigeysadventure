@@ -1,4 +1,5 @@
-// Tigey's Adventure - make audio work on iPhone/iPad, even with the silent switch on.
+// Tigey's Adventure - make audio work on iPhone/iPad (even with the silent switch on),
+// and pause + silence the game when you leave the app.
 // Loaded from index.html (export_presets.cfg head_include) and copied next to it by CI.
 (function () {
   var ctxs = [];
@@ -40,7 +41,20 @@
   ["touchend", "pointerup", "click", "keydown"].forEach(function (ev) {
     window.addEventListener(ev, unlock, { capture: true, passive: true });
   });
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) unlock(); });
+  // Leaving the app (home screen, app switcher, lock): silence everything and tell the game to pause.
+  function hide() {
+    ctxs.forEach(function (c) { if (c.state === "running") c.suspend().catch(function () {}); });
+    if (silent) { try { silent.pause(); } catch (e) {} }
+    if (window.tigeyOnVisibility) window.tigeyOnVisibility(false);
+  }
+  function show() {
+    if (silent) { var p = silent.play(); if (p && p.catch) p.catch(function () {}); }
+    ctxs.forEach(function (c) { if (c.state !== "running") c.resume().catch(function () {}); });
+    if (window.tigeyOnVisibility) window.tigeyOnVisibility(true);
+  }
+  document.addEventListener("visibilitychange", function () { if (document.hidden) hide(); else show(); });
+  window.addEventListener("pagehide", hide);
+  window.addEventListener("pageshow", function (e) { if (e.persisted) show(); });
   window.tigeyUnlockAudio = unlock;
   window.tigeyAudioContexts = ctxs;
 })();

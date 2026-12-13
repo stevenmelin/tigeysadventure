@@ -11,14 +11,17 @@ var _f := 0
 var _count := 0
 var _results := {}
 var _order := ["rock_broken", "bunny_punched", "boulder_broken", "swapped_to_ellie",
-	"water_defeats_bunny", "crate_picked_up", "crate_brings_buddy_back", "boss_checkpoint_set",
+	"water_defeats_bunny", "crate_picked_up", "crate_brings_buddy_back", "ellie_lifts_rock", "ellie_throws_rock",
+	"shop_buys_all", "shop_closes", "shield_absorbs_hit", "zap_ball_fires", "pause_and_resume", "boss_checkpoint_set",
 	"barrel_hits_boss", "boss_defeated", "jessica_freed"]
 var _barrel_stage := 0
 var _shots := false
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS   # keeps driving inputs while the shop/pause overlay freezes the game
 	main.test_invuln = true   # test the mechanics, not the difficulty
+	main.reset_progress()
 	_shots = "--shots" in OS.get_cmdline_user_args() and DisplayServer.get_name() != "headless"
 	print("AUTOTEST start: rocks=%d bunnies=%d crates=%d" % [main.rocks.size(), main.bunnies.size(), main.crates.size()])
 
@@ -145,6 +148,74 @@ func _physics_process(_d: float) -> void:
 				_tap("attack")
 			if _f == 290:
 				_results["crate_brings_buddy_back"] = h.party.size() == 2
+				if h.leader() != "ellie":
+					h.party.reverse()
+					h._refresh_texture()
+				_teleport(890.0)
+				_count = main.rocks.size()
+				_goto("ellie_rock")
+		"ellie_rock":
+			if h.carrying == null and not _results.has("ellie_lifts_rock"):
+				if main.rock_touching(h.body_rect()) == null and _f < 200:
+					Input.action_press("move_right")
+				else:
+					_release_all()
+					if _f % 10 == 0:
+						_tap("attack")
+				if _f > 260:
+					_results["ellie_lifts_rock"] = false
+					_goto("shop")
+			elif h.carrying != null and not _results.has("ellie_lifts_rock"):
+				_results["ellie_lifts_rock"] = h.carrying.kind == "rock" and main.rocks.size() == _count - 1
+				_shot("06b_rock_lift")
+				_f = 0
+				_release_all()
+				h.facing = 1
+			elif _results.has("ellie_lifts_rock") and not _results.has("ellie_throws_rock"):
+				if _f == 10:
+					_tap("attack")
+				if _f == 70:
+					var rocks_left := 0
+					for c in main.crates:
+						if is_instance_valid(c) and c.kind == "rock":
+							rocks_left += 1
+					_results["ellie_throws_rock"] = h.carrying == null and rocks_left == 0
+					_goto("shop")
+		"shop":
+			if _f == 2:
+				main.bones = 20
+				main.open_shop()
+			if _f == 10:
+				_shot("06c_shop")
+			if _f in [20, 50, 80]:
+				_tap("jump")              # buy the selected item
+			if _f in [35, 65]:
+				_tap("move_right")        # next item
+			if _f == 110:
+				_results["shop_buys_all"] = main.has_upgrade("zap") and main.has_upgrade("flame") and main.has_upgrade("shield") and main.bones == 6
+				_tap("attack")            # close
+			if _f == 130:
+				_results["shop_closes"] = not get_tree().paused and not main.overlay.is_open()
+				main.test_invuln = false
+				var before: int = h.party.size()
+				h.take_hit(h.position.x + 10.0)
+				_results["shield_absorbs_hit"] = h.party.size() == before and h.member_hp[h.leader()] == 1
+				main.test_invuln = true
+			if _f == 230 and h.leader() == "ellie":
+				_tap("attack")
+			if _f == 242:
+				var zaps := 0
+				for c in main.get_children():
+					if c.get("kind") == "zap":
+						zaps += 1
+				_results["zap_ball_fires"] = zaps > 0
+				_shot("06d_zap")
+				main.overlay.open("pause")
+			if _f == 260:
+				_shot("06e_paused")
+				_tap("jump")
+			if _f == 285:
+				_results["pause_and_resume"] = not get_tree().paused and not main.overlay.is_open()
 				_teleport(main._arena_left - 30.0)
 				_goto("boss")
 		"boss":

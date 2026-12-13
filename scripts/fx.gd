@@ -6,8 +6,8 @@ const FX_TEX := preload("res://assets/fx.png")
 const DEBRIS_TEX := preload("res://assets/debris.png")
 const WOOD_TEX := preload("res://assets/wood_debris.png")
 # Frame indices in assets/fx.png - MUST match FX_FRAMES in tools/make_art.py
-const FX_FRAME_COUNT := 7
-const SEQ := {"spark": [0, 1], "poof": [2, 3, 4], "splash": [5, 6]}
+const FX_FRAME_COUNT := 11
+const SEQ := {"spark": [0, 1], "poof": [2, 3, 4], "splash": [5, 6], "flame": [7, 8, 7, 8], "zap": [9, 10, 9]}
 
 var kind := "spark"
 var velocity := Vector2.ZERO

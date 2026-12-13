@@ -1,7 +1,7 @@
 extends CharacterBody2D
 ## Big Teddy - the level 1 boss holding Jessica hostage.
 ## Pattern: stomp toward Tigey -> crouch -> leap at him -> land (screen shake) -> rest. Faster when hurt.
-## 6 hits to defeat (punch or water). Touching him costs the leader. Node origin = bottom-centre.
+## 9 hits to defeat (punch, water, thrown objects; upgrades hit for 2). Touching him costs the leader. Node origin = bottom-centre.
 
 const TEX := preload("res://assets/bear.png")
 # MUST match BEAR_FRAMES in tools/make_art.py
@@ -13,7 +13,7 @@ const F_JUMP := 5
 const F_HURT := 6
 const F_DIZZY := 7
 
-const MAX_HP := 6
+const MAX_HP := 9
 const GRAVITY := 700.0
 
 var main: Node
@@ -60,10 +60,10 @@ func activate() -> void:
 	_t = 1.0
 
 
-func hit(dir: int) -> bool:
+func hit(dir: int, dmg := 1) -> bool:
 	if not active or not alive or _invuln > 0.0:
 		return false
-	hp -= 1
+	hp -= dmg
 	_invuln = 0.6
 	main.play_sfx("boss_hit")
 	if hp <= 0:
@@ -89,7 +89,7 @@ func _physics_process(delta: float) -> void:
 			velocity.x = 0.0
 		"walk":
 			facing = 1 if dx > 0.0 else -1
-			velocity.x = facing * (42.0 if enraged() else 28.0)
+			velocity.x = facing * (34.0 if enraged() else 22.0)
 			_t -= delta
 			if _t <= 0.0:
 				state = "crouch"
@@ -100,7 +100,7 @@ func _physics_process(delta: float) -> void:
 			if _t <= 0.0:
 				state = "air"
 				_airborne = false
-				velocity = Vector2(clampf(dx / 0.85, -115.0, 115.0), -300.0)
+				velocity = Vector2(clampf(dx / 1.0, -95.0, 95.0), -340.0)   # higher, slower leap = easier to dodge under
 		"air":
 			if not is_on_floor():
 				_airborne = true

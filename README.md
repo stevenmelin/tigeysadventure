@@ -42,11 +42,17 @@ On iPhone held upright, the game fills the top of the screen and the buttons sit
 
 ## What's in the demo
 - **Tigey + Ellie (Donkey Kong Country style):** the one you control leads and the other follows. Getting hit knocks the leader away and the follower takes over. Get hit with only one left and it's game over. Swap any time with SWAP.
-- **Tigey** punches: short range, and breaks rocks. **Ellie** spits water: long range, but it just splashes off rocks.
+- **Tigey** punches: short range, and smashes rocks. **Ellie** spits water at long range, and she lifts small rocks with her trunk (press B next to one), then throws them at enemies. They shatter and drop their bones. Boulders are too heavy for her.
+- **Bone shop:** tap the bone counter (top-left), or press P / Enter / gamepad Start. Bones and upgrades are saved between deaths and visits.
+  - **Zap Ball** (Ellie, 4 bones): electric spit, faster, 2x damage.
+  - **Flame Punch** (Tigey, 4 bones): fire fist, 2x damage, so boulders break in 2 punches.
+  - **Shield** (both, 6 bones): each buddy takes 2 hits before being knocked away. A blue ring shows while the shield is up, and it comes back when a buddy rejoins from a crate.
+  - On a phone, tap an item once to select it and again to buy it. With buttons: left/right to choose, A to buy, B to close.
+- **Leaving the app:** the game pauses and goes silent when you leave the web app (home screen, app switcher, lock). Tap to keep playing.
 - **Buddy crates:** walk into one and press attack to pick it up, then press attack again to throw it. When it smashes, whichever buddy is missing jumps out. Thrown crates also hurt enemies and crack rocks.
 - **Rocks** crack and shatter: small rocks take 1 punch, boulders take 3. Each hides 0-3 **bones** to collect (counter at top left).
 - **Irritated bunnies** hop at you. Two hits defeat one.
-- **Boss: Big Teddy** guards the end of the level with **Jessica the bunny** locked in a cage. He stomps toward you, crouches, and leaps at you. After 3 hits he gets faster. 6 hits beats him, the cage breaks, and Jessica is saved.
+- **Boss: Big Teddy** guards the end of the level with **Jessica the bunny** locked in a cage. He stomps toward you, crouches, and leaps high at you, so you can run under him. He gets faster when he's half beaten. 9 hits beats him, the cage breaks, and Jessica is saved.
 - **Boss arena extras:** crates and barrels lie around the arena. Pick one up with B and throw it at Big Teddy (each hit counts). Barrels roll along the ground. Every time Big Teddy lands a stomp, a new barrel falls from the sky if fewer than 2 are left.
 - **Boss checkpoint:** once you reach Big Teddy, dying restarts you at the start of the boss fight with both buddies, not at the start of the level.
 - Falling in the pit costs your leader and puts you back on safe ground.

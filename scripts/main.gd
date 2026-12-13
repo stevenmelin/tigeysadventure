@@ -10,6 +10,7 @@ const RockScript := preload("res://scripts/rock.gd")
 const BearScript := preload("res://scripts/bear.gd")
 const PickupScript := preload("res://scripts/pickups.gd")
 const FxScript := preload("res://scripts/fx.gd")
+const OverlayScript := preload("res://scripts/overlay.gd")
 const TILES_TEX := preload("res://assets/tiles.png")
 const HILLS_TEX := preload("res://assets/hills.png")
 const CLOUD_TEX := preload("res://assets/cloud.png")
@@ -48,6 +49,8 @@ const SPEAKER_TEX := preload("res://assets/speaker.png")
 const SPEAKER_FRAME_COUNT := 2   # on, off - MUST match SPEAKER_FRAMES in tools/make_art.py
 const SPEAKER_RECT := Rect2(140, 1, 18, 16)   # tap area, top-right of the game picture
 const SETTINGS_PATH := "user://settings.cfg"
+const SHOP_RECT := Rect2(0, 0, 38, 15)   # tap the bone counter to open the shop
+const UPGRADE_IDS := ["zap", "flame", "shield"]
 const SFX_VOICES := 8
 
 const TILE := 16
@@ -94,6 +97,7 @@ const INPUT_KEYS := {
 	"attack": [KEY_X, KEY_J],
 	"swap": [KEY_C, KEY_SHIFT, KEY_L],
 	"toggle_sound": [KEY_M],
+	"shop": [KEY_P, KEY_ENTER],
 }
 const CLOUDS := [Vector2(20, 14), Vector2(120, 30), Vector2(210, 10), Vector2(330, 26),
 	Vector2(450, 16), Vector2(560, 34), Vector2(680, 12), Vector2(800, 24), Vector2(930, 18)]
@@ -142,6 +146,9 @@ var _voices: Array = []
 var _next_voice := 0
 var sound_on := true
 var build_id := ""
+var upgrades := {}          # id -> true; saved with bones in SETTINGS_PATH
+var overlay: Node2D
+var _web_visibility_cb = null
 var _toggle_cooldown := 0.0
 var _build_label_t := 0.0
 
@@ -156,6 +163,8 @@ func _ready() -> void:
 	_build_audio()
 	if OS.has_feature("web"):
 		build_id = str(JavaScriptBridge.eval("window.TIGEY_BUILD || ''", true))
+		_web_visibility_cb = JavaScriptBridge.create_callback(_on_web_visibility)
+		JavaScriptBridge.get_interface("window").tigeyOnVisibility = _web_visibility_cb
 	if boss_checkpoint:
 		_start_at_boss()
 	else:
@@ -164,7 +173,7 @@ func _ready() -> void:
 	_apply_layout()
 	var touch := DisplayServer.is_touchscreen_available() or _force_touch()
 	if not boss_checkpoint:
-		_show_banner("TIGEY'S ADVENTURE", "A JUMP  B ATTACK" if touch else "Z JUMP X ATTACK C SWAP", 4.0)
+		_show_banner("TIGEY'S ADVENTURE", "TAP BONES FOR SHOP" if touch else "Z JUMP X ATTACK C SWAP P SHOP", 4.0)
 	if build_id != "" and not _panel.visible:
 		_build_label_t = 5.0
 	if "--autotest" in OS.get_cmdline_user_args():
@@ -188,6 +197,7 @@ func _setup_input() -> void:
 			"move_left": [JOY_BUTTON_DPAD_LEFT], "move_right": [JOY_BUTTON_DPAD_RIGHT],
 			"jump": [JOY_BUTTON_A], "attack": [JOY_BUTTON_X, JOY_BUTTON_B],
 			"swap": [JOY_BUTTON_Y, JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_BACK],
+			"shop": [JOY_BUTTON_START],
 		}
 		for idx in pad_buttons.get(action, []):
 			var b := InputEventJoypadButton.new()
@@ -297,6 +307,7 @@ func _parse_level() -> void:
 	hero.position = start
 	hero.z_index = 3
 	add_child(hero)
+	hero.refresh_upgrades()
 	_follower_pos = start + Vector2(-16, 0)
 
 	_camera = Camera2D.new()
@@ -376,11 +387,19 @@ func _build_hud() -> void:
 	_panel = Node2D.new()
 	_panel.draw.connect(_draw_panel)
 	panel_layer.add_child(_panel)
+	var overlay_layer := CanvasLayer.new()
+	overlay_layer.layer = 8
+	overlay_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(overlay_layer)
+	overlay = OverlayScript.new()
+	overlay.main = self
+	overlay_layer.add_child(overlay)
 
 
 func _build_touch_controls() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 7
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS   # buttons keep working inside the shop
 	add_child(layer)
 	for i in BUTTON_ACTIONS.size():
 		var tex := AtlasTexture.new()
@@ -451,6 +470,24 @@ func is_safe_ground(foot: Vector2) -> bool:
 	return is_solid_at(foot + Vector2(-5, 2)) and is_solid_at(foot + Vector2(5, 2))
 
 
+## A small rock Ellie can lift with her trunk (boulders are too heavy).
+func rock_touching(r: Rect2) -> Node:
+	for rk in rocks:
+		if is_instance_valid(rk) and not rk.boulder and not rk.breaking and r.grow(3).intersects(rk.body_rect()):
+			return rk
+	return null
+
+
+## Turns a small rock into a carried throwable (keeps its hidden bones).
+func lift_rock(rk: Node) -> Node2D:
+	rocks.erase(rk)
+	var c := _spawn_throwable(rk.position, "rock")
+	c.bones = rk.bones
+	rk.queue_free()
+	play_sfx("pick_up")
+	return c
+
+
 func crate_touching(r: Rect2) -> Node:
 	for c in crates:
 		if is_instance_valid(c) and c.is_throwable_ready() and r.grow(2).intersects(c.body_rect()):
@@ -458,34 +495,38 @@ func crate_touching(r: Rect2) -> Node:
 	return null
 
 
-func _hit_enemies(rect: Rect2, dir: int) -> bool:
+func _hit_enemies(rect: Rect2, dir: int, dmg := 1) -> bool:
 	var landed := false
 	for b in bunnies.duplicate():
 		if is_instance_valid(b) and b.alive and rect.intersects(b.body_rect()):
-			if b.hit(dir):
+			if b.hit(dir, dmg):
 				landed = true
 				spawn_fx("spark", rect.intersection(b.body_rect()).get_center())
 				play_sfx("hit")
 	if boss and is_instance_valid(boss) and rect.intersects(boss.body_rect()):
-		if boss.hit(dir):
+		if boss.hit(dir, dmg):
 			landed = true
 			spawn_fx("spark", rect.intersection(boss.body_rect()).get_center())
 	return landed
 
 
+## Tigey's punch. Flame Punch doubles the damage (and smashes boulders faster).
 func resolve_punch(rect: Rect2, dir: int) -> bool:
-	var landed := _hit_enemies(rect, dir)
+	var dmg := 2 if has_upgrade("flame") else 1
+	if has_upgrade("flame"):
+		spawn_fx("flame", rect.get_center())
+	var landed := _hit_enemies(rect, dir, dmg)
 	for r in rocks.duplicate():
 		if is_instance_valid(r) and not r.breaking and rect.intersects(r.body_rect()):
-			if r.hit(dir):
+			if r.hit(dir, dmg):
 				landed = true
 				spawn_fx("spark", rect.intersection(r.body_rect()).get_center())
 	return landed
 
 
 ## Water: hurts enemies, splashes harmlessly on rocks.
-func resolve_water(rect: Rect2, dir: int) -> bool:
-	if _hit_enemies(rect, dir):
+func resolve_water(rect: Rect2, dir: int, dmg := 1) -> bool:
+	if _hit_enemies(rect, dir, dmg):
 		return true
 	for r in rocks:
 		if is_instance_valid(r) and not r.breaking and rect.intersects(r.body_rect()):
@@ -506,16 +547,98 @@ func crate_hits(rect: Rect2, dir: int) -> bool:
 # ------------------------------------------------------------------ events
 
 func _build_audio() -> void:
-	var cfg := ConfigFile.new()
-	if cfg.load(SETTINGS_PATH) == OK:
-		sound_on = cfg.get_value("audio", "sound_on", true)
+	_load_progress()
 	AudioServer.set_bus_mute(0, not sound_on)
 	_music = AudioStreamPlayer.new()
+	_music.process_mode = Node.PROCESS_MODE_ALWAYS   # keeps playing in the shop (leaving the app suspends all audio in ios_audio.js)
 	add_child(_music)
 	for i in SFX_VOICES:
 		var p := AudioStreamPlayer.new()
+		p.process_mode = Node.PROCESS_MODE_ALWAYS
 		add_child(p)
 		_voices.append(p)
+
+
+func _load_progress() -> void:
+	var cfg := ConfigFile.new()
+	var err := cfg.load(SETTINGS_PATH)
+	if err == ERR_FILE_NOT_FOUND:
+		return
+	if err != OK:
+		push_error("Could not read %s (error %d) - starting with defaults" % [SETTINGS_PATH, err])
+		return
+	sound_on = cfg.get_value("audio", "sound_on", true)
+	bones = int(cfg.get_value("progress", "bones", 0))
+	for id in UPGRADE_IDS:
+		if cfg.get_value("upgrades", id, false):
+			upgrades[id] = true
+
+
+## Bones and shop upgrades are kept between deaths and visits (saved in the browser / user folder).
+func save_progress() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("audio", "sound_on", sound_on)
+	cfg.set_value("progress", "bones", bones)
+	for id in UPGRADE_IDS:
+		cfg.set_value("upgrades", id, upgrades.has(id))
+	var err := cfg.save(SETTINGS_PATH)
+	if err != OK:
+		push_error("Could not save %s (error %d)" % [SETTINGS_PATH, err])
+
+
+func reset_progress() -> void:
+	bones = 0
+	upgrades.clear()
+	hero.refresh_upgrades()
+	save_progress()
+	_hud.queue_redraw()
+
+
+func has_upgrade(id: String) -> bool:
+	return upgrades.has(id)
+
+
+## Called by the shop. Returns "ok", "owned" or "poor".
+func shop_buy(id: String, cost: int) -> String:
+	if not id in UPGRADE_IDS:
+		push_error("shop_buy: unknown upgrade '%s'" % id)
+		return "unknown"
+	if upgrades.has(id):
+		return "owned"
+	if bones < cost:
+		return "poor"
+	bones -= cost
+	upgrades[id] = true
+	hero.refresh_upgrades()
+	save_progress()
+	play_sfx("buddy_join")
+	_hud.queue_redraw()
+	return "ok"
+
+
+func open_shop() -> void:
+	if overlay.is_open() or hero.dead or _won:
+		return
+	play_sfx("pick_up")
+	overlay.open("shop")
+
+
+func on_overlay_closed() -> void:
+	_hud.queue_redraw()
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.tigeyUnlockAudio && window.tigeyUnlockAudio()", true)
+
+
+## Leaving the web app (home button, app switch, lock screen) freezes the game and its sound.
+func _on_web_visibility(args: Array) -> void:
+	var visible_now: bool = bool(args[0]) if args.size() > 0 else true
+	if not visible_now and not overlay.is_open():
+		overlay.open("pause")
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and not OS.has_feature("web") and overlay and not overlay.is_open():
+		overlay.open("pause")
 
 
 ## Speaker icon (tap/click) or M key. Also nudges the browser's audio awake (see web/ios_audio.js).
@@ -525,11 +648,7 @@ func toggle_sound() -> void:
 	_toggle_cooldown = 0.3
 	sound_on = not sound_on
 	AudioServer.set_bus_mute(0, not sound_on)
-	var cfg := ConfigFile.new()
-	cfg.set_value("audio", "sound_on", sound_on)
-	var err := cfg.save(SETTINGS_PATH)
-	if err != OK:
-		push_error("Could not save %s (error %d)" % [SETTINGS_PATH, err])
+	save_progress()
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("window.tigeyUnlockAudio && window.tigeyUnlockAudio()", true)
 	_hud.queue_redraw()
@@ -539,13 +658,21 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("toggle_sound"):
 		toggle_sound()
 		return
+	if event.is_action_pressed("shop"):
+		open_shop()
+		return
 	var pressed_at = null
 	if event is InputEventScreenTouch and event.pressed:
 		pressed_at = event.position
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		pressed_at = event.position
+	if pressed_at != null and overlay.is_open():
+		return
 	if pressed_at != null and SPEAKER_RECT.has_point(pressed_at):
 		toggle_sound()
+		get_viewport().set_input_as_handled()
+	elif pressed_at != null and SHOP_RECT.has_point(pressed_at):
+		open_shop()
 		get_viewport().set_input_as_handled()
 
 
@@ -585,7 +712,7 @@ func spawn_fx(kind: String, pos: Vector2) -> Node2D:
 
 func spawn_water(pos: Vector2, dir: int) -> void:
 	var w: Node2D = PickupScript.new()
-	w.kind = "water"
+	w.kind = "zap" if has_upgrade("zap") else "water"
 	w.main = self
 	w.dir = dir
 	w.position = pos
@@ -601,20 +728,24 @@ func _spawn_debris(kind: String, pos: Vector2, dir: int, n: int) -> void:
 
 func on_rock_broken(r: Node, dir: int) -> void:
 	rocks.erase(r)
+	_shatter_rock(r.body_rect().get_center(), dir, 6 if r.boulder else 4, r.bones)
+
+
+func _shatter_rock(center: Vector2, dir: int, pieces: int, bone_count: int) -> void:
 	play_sfx("rock_break")
-	var center: Vector2 = r.body_rect().get_center()
-	_spawn_debris("debris", center, dir, 6 if r.boulder else 4)
-	for i in r.bones:
+	_spawn_debris("debris", center, dir, pieces)
+	for i in bone_count:
 		var b: Node2D = PickupScript.new()
 		b.kind = "bone"
 		b.main = self
 		b.position = center
-		b.velocity = Vector2((i - (r.bones - 1) / 2.0) * 35.0 + dir * 15.0, -170.0 - i * 15.0)
+		b.velocity = Vector2((i - (bone_count - 1) / 2.0) * 35.0 + dir * 15.0, -170.0 - i * 15.0)
 		add_child(b)
 
 
 func on_bone_collected(_b: Node) -> void:
 	bones += 1
+	save_progress()
 	spawn_fx("spark", _b.position + Vector2(0, -5))
 	play_sfx("bone")
 	_hud.queue_redraw()
@@ -622,6 +753,9 @@ func on_bone_collected(_b: Node) -> void:
 
 func on_crate_smashed(c: Node) -> void:
 	crates.erase(c)
+	if c.kind == "rock":
+		_shatter_rock(c.position + Vector2(0, -6), 1 if c.velocity.x >= 0.0 else -1, 4, c.bones)
+		return
 	_spawn_debris("wood", c.position + Vector2(0, -8), 1, 4)
 	spawn_fx("poof", c.position + Vector2(0, -8))
 	play_sfx("crate_break")
@@ -892,5 +1026,5 @@ func _draw_panel() -> void:
 	if DisplayServer.is_touchscreen_available() or _force_touch():
 		PixelFont.draw_centered(_panel, "SWAP", 80, top + h * 0.66 + 27, dim)
 	else:
-		PixelFont.draw_centered(_panel, "Z JUMP  X ATTACK  C SWAP", 80, top + h * 0.4, dim)
+		PixelFont.draw_centered(_panel, "Z JUMP  X ATTACK  C SWAP  P SHOP", 80, top + h * 0.4, dim)
 	PixelFont.draw_centered(_panel, "TIGEY'S ADVENTURE" + ("  BUILD " + build_id.to_upper() if build_id != "" else ""), 80, view_h - 10, dim)

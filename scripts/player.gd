@@ -1,7 +1,8 @@
 extends CharacterBody2D
 ## The hero party, Donkey Kong Country style: Tigey + Ellie. party[0] is the leader (the one you control);
 ## party[1], if present, is the follower drawn by main.gd. Getting hit loses the leader; with one left, a hit is fatal.
-## Tigey punches (short range, breaks rocks). Ellie spits water (long range, doesn't break rocks).
+## Tigey punches (short range, smashes rocks). Ellie spits water (long range) and lifts small rocks with her trunk to throw.
+## Shield upgrade: each buddy takes 2 hits before being knocked away.
 ## Node origin = bottom-centre of the feet.
 
 const TEXTURES := {
@@ -42,6 +43,8 @@ var controls_locked := false
 var last_safe := Vector2.ZERO
 var carrying: Node = null
 var history: Array = []      # recent positions, newest last (follower trails these)
+var member_hp := {"tigey": 1, "ellie": 1}
+var max_hp := 1
 
 var _coyote := 0.0
 var _jump_buffer := 0.0
@@ -53,6 +56,7 @@ var _hurt_t := 0.0
 var _invuln_t := 0.0
 var _anim_t := 0.0
 var _sprite: Sprite2D
+var _shield_fx: Node2D
 
 
 func _ready() -> void:
@@ -71,6 +75,24 @@ func _ready() -> void:
 	add_child(_sprite)
 	_refresh_texture()
 	last_safe = position
+	_shield_fx = Node2D.new()
+	_shield_fx.draw.connect(_draw_shield)
+	add_child(_shield_fx)
+
+
+## Re-read shop upgrades (called at spawn and after every purchase).
+func refresh_upgrades() -> void:
+	var new_max := 2 if main.has_upgrade("shield") else 1
+	if new_max != max_hp:
+		max_hp = new_max
+		for m in member_hp:
+			member_hp[m] = max_hp
+	_shield_fx.queue_redraw()
+
+
+func _draw_shield() -> void:
+	if member_hp.get(leader(), 1) > 1:
+		_shield_fx.draw_arc(Vector2(0, -12), 13.0, 0.0, TAU, 20, Color(0.55, 0.8, 1.0, 0.75), 1.0)
 
 
 func leader() -> String:
@@ -170,6 +192,10 @@ func _on_attack_pressed() -> void:
 		return
 	if is_on_floor():
 		var c: Node = main.crate_touching(body_rect())
+		if c == null and leader() == "ellie":
+			var rk: Node = main.rock_touching(body_rect())
+			if rk:
+				c = main.lift_rock(rk)   # trunk lift instead of smashing
 		if c:
 			carrying = c
 			c.pick_up(self)
@@ -204,6 +230,7 @@ func _try_swap() -> void:
 		return
 	party.reverse()
 	_refresh_texture()
+	_shield_fx.queue_redraw()
 	main.on_swapped()
 
 
@@ -212,6 +239,7 @@ func join(member: String) -> void:
 		push_error("join(): %s is already in the party" % member)
 		return
 	party.append(member)
+	member_hp[member] = max_hp
 
 
 func take_hit(from_x: float) -> void:
@@ -220,9 +248,19 @@ func take_hit(from_x: float) -> void:
 	var dir := 1 if position.x >= from_x else -1
 	_drop_carried()
 	_attack_t = -1.0
+	if member_hp.get(leader(), 1) > 1:
+		member_hp[leader()] -= 1        # shield absorbs this hit
+		_shield_fx.queue_redraw()
+		main.spawn_fx("spark", position + Vector2(0, -12))
+		_hurt_t = HURT_TIME
+		_invuln_t = INVULN_TIME
+		velocity = Vector2(dir * 90.0, -140.0)
+		main.play_sfx("clink")
+		return
 	if party.size() > 1:
 		var lost: String = party.pop_front()
 		_refresh_texture()
+		_shield_fx.queue_redraw()
 		main.on_buddy_lost(lost, position, dir)
 		_hurt_t = HURT_TIME
 		_invuln_t = INVULN_TIME

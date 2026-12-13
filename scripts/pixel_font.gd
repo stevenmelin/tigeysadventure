@@ -1,7 +1,7 @@
 extends RefCounted
 ## Tiny 3x5 bitmap font (assets/font.png). Glyph order MUST match FONT_ORDER in tools/make_art.py.
 
-const ORDER := "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!'.-:/ "
+const ORDER := "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!'.-:/+? "
 const TEX := preload("res://assets/font.png")
 const ADV := 4
 

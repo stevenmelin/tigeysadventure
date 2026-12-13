@@ -51,10 +51,10 @@ func body_rect() -> Rect2:
 
 
 ## Returns true if the hit connected.
-func hit(dir: int) -> bool:
+func hit(dir: int, dmg := 1) -> bool:
 	if breaking:
 		return false
-	hp -= 1
+	hp -= dmg
 	if hp > 0:
 		_sprite.frame = BOULDER_HP - hp   # crack1, crack2
 		_shake = 0.15

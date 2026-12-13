@@ -1,6 +1,7 @@
 extends Node2D
 ## Small moving things: "bone" (collectible), "water" (Ellie's spit), "crate" (buddy crate),
-## "barrel" (boss-arena throwable: rolls along the ground after it lands, smashes into Big Teddy).
+## "barrel" (boss-arena throwable: rolls along the ground after it lands, smashes into Big Teddy),
+## "rock" (a small rock Ellie lifted - shatters on impact and drops its bones), "zap" (Ellie's Zap Ball spit).
 ## One script, three kinds, so each stays tiny. Node origin = bottom-centre.
 
 const BONE_TEX := preload("res://assets/bone.png")
@@ -8,6 +9,11 @@ const WATER_TEX := preload("res://assets/water.png")
 const CRATE_TEX := preload("res://assets/crate.png")
 const BARREL_TEX := preload("res://assets/barrel.png")
 const BARREL_ROLL_SPEED := 120.0
+const ROCK_TEX := preload("res://assets/rock.png")
+const ZAP_TEX := preload("res://assets/zap.png")
+const ZAP_FRAME_COUNT := 2      # MUST match ZAP_FRAMES in tools/make_art.py
+const ZAP_SPEED := 210.0
+const ZAP_LIFE := 0.6
 
 const WATER_SPEED := 170.0
 const WATER_LIFE := 0.65
@@ -18,6 +24,7 @@ var velocity := Vector2.ZERO
 var dir := 1
 var state := "idle"        # crate/barrel: idle / carried / thrown / rolling (barrel) / drop_in (falling in from above)
 var holder: Node = null
+var bones := 0             # rock: bones hidden inside
 
 var _t := 0.0
 var _landed := false
@@ -39,6 +46,17 @@ func _ready() -> void:
 			_sprite.texture = CRATE_TEX if kind == "crate" else BARREL_TEX
 			_sprite.position = Vector2(0, -8)
 			z_index = 1
+		"rock":
+			_sprite.texture = ROCK_TEX
+			_sprite.hframes = 4
+			_sprite.frame = 0
+			_sprite.position = Vector2(0, -8)
+			z_index = 1
+		"zap":
+			_sprite.texture = ZAP_TEX
+			_sprite.hframes = ZAP_FRAME_COUNT
+			_sprite.flip_h = dir < 0
+			z_index = 4
 		_:
 			push_error("pickups.gd: unknown kind '%s'" % kind)
 			queue_free()
@@ -48,8 +66,10 @@ func _ready() -> void:
 
 func body_rect() -> Rect2:
 	match kind:
-		"crate", "barrel":
+		"crate", "barrel", "rock":
 			return Rect2(position + Vector2(-8, -16), Vector2(16, 16))
+		"zap":
+			return Rect2(position + Vector2(-5, -4), Vector2(10, 8))
 		"water":
 			return Rect2(position + Vector2(-4, -3), Vector2(8, 6))
 	return Rect2(position + Vector2(-6, -10), Vector2(12, 10))
@@ -60,9 +80,9 @@ func _physics_process(delta: float) -> void:
 	match kind:
 		"bone":
 			_bone(delta)
-		"water":
+		"water", "zap":
 			_water(delta)
-		"crate", "barrel":
+		"crate", "barrel", "rock":
 			_crate(delta)
 
 
@@ -85,10 +105,14 @@ func _bone(delta: float) -> void:
 
 
 func _water(delta: float) -> void:
-	position.x += dir * WATER_SPEED * delta
-	position.y += 25.0 * _t * delta
-	if main.resolve_water(body_rect(), dir) or main.is_solid_at(position) or _t > WATER_LIFE:
-		main.spawn_fx("splash", position)
+	var zap := kind == "zap"
+	position.x += dir * (ZAP_SPEED if zap else WATER_SPEED) * delta
+	if zap:
+		_sprite.frame = int(_t * 20.0) % ZAP_FRAME_COUNT
+	else:
+		position.y += 25.0 * _t * delta
+	if main.resolve_water(body_rect(), dir, 2 if zap else 1) or main.is_solid_at(position) or _t > (ZAP_LIFE if zap else WATER_LIFE):
+		main.spawn_fx("zap" if zap else "splash", position)
 		queue_free()
 
 

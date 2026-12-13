@@ -36,6 +36,7 @@ PAL = {
     "r": (156, 96, 52),      # teddy brown
     "t": (232, 184, 124),    # teddy tan
     "w": (208, 144, 80),     # crate wood
+    "F": (240, 96, 32),      # flame orange-red
 }
 
 # ---------------------------------------------------------------- helpers
@@ -272,7 +273,7 @@ def bunny(pose):
 
 
 # ---------------------------------------------------------------- FX
-FX_FRAMES = ["spark0", "spark1", "poof0", "poof1", "poof2", "splash0", "splash1"]   # 16x16
+FX_FRAMES = ["spark0", "spark1", "poof0", "poof1", "poof2", "splash0", "splash1", "flame0", "flame1", "zap0", "zap1"]   # 16x16
 
 
 def fx(name):
@@ -280,6 +281,20 @@ def fx(name):
     if name == "spark0":
         c.set([(8, 4), (8, 5), (8, 11), (8, 12), (4, 8), (5, 8), (11, 8), (12, 8)], "Y")
         c.set([(7, 7), (8, 7), (9, 7), (7, 8), (8, 8), (9, 8), (7, 9), (8, 9), (9, 9)], "W")
+    elif name.startswith("flame"):
+        i = int(name[-1])
+        p = Part().ellipse(8.0, 9.5 - i, 4.2 - i * 0.6, 5.5 - i * 0.5, "F")
+        p.paint_ellipse(8.0, 10.5 - i, 2.4, 3.2, "Y")
+        p.dot([(8, 3 + i), (5, 5 + i), (11, 4 + i)], "F")
+        c.add(p, outline=False)
+        c.set([(8, 2 + i), (5, 4 + i), (11, 3 + i)], "F")
+    elif name.startswith("zap"):
+        i = int(name[-1])
+        pts = [(2, 8), (4, 6), (6, 9), (8, 5), (10, 10), (12, 6), (14, 8)] if i == 0 else [(2, 6), (4, 10), (6, 5), (8, 11), (10, 6), (12, 10), (14, 7)]
+        for (a, b), (x2, y2) in zip(pts, pts[1:]):
+            for k in range(3):
+                c.set([(a + (x2 - a) * k // 2, b + (y2 - b) * k // 2)], "Y")
+        c.set([(8, 8)], "W")
     elif name.startswith("splash"):
         i = int(name[-1])
         pts = [(8, 8), (5, 6), (11, 6), (4, 10), (12, 10)] if i == 0 else [(3, 4), (13, 4), (2, 10), (14, 10), (8, 3)]
@@ -620,6 +635,49 @@ def crate():
     return img
 
 
+SHOP_ICONS = ["zap", "flame", "shield"]   # 16x16, MUST match overlay.gd ITEMS order
+
+
+def shop_icon(kind):
+    c = Canvas(16, 16)
+    if kind == "zap":
+        p = Part().ellipse(7.5, 7.5, 5.5, 5.5, "A")
+        p.paint_ellipse(7.5, 7.5, 3.2, 3.2, "Y")
+        p.dot([(6, 6), (7, 6)], "W")
+        c.add(p)
+        c.set([(1, 3), (2, 2), (13, 2), (14, 3), (1, 12), (14, 12)], "Y")
+    elif kind == "flame":
+        fl = Part().ellipse(8.0, 6.0, 4.5, 5.5, "F")
+        fl.paint_ellipse(8.0, 7.0, 2.6, 3.4, "Y")
+        c.add(fl)
+        fist = Part().ellipse(8.0, 11.5, 4.0, 3.2, "O")
+        fist.dot([(6, 11), (8, 11), (10, 11)], "K")
+        c.add(fist)
+    else:   # shield
+        p = Part()
+        for y in range(1, 15):
+            for x in range(2, 14):
+                if y < 9 or abs(x - 7.5) < (15 - y) * 0.8:
+                    p.px[(x, y)] = "E"
+        p.paint_ellipse(7.5, 6.0, 3.0, 3.5, "e")
+        p.dot([(7, 3), (8, 3), (7, 4), (8, 4), (6, 5), (9, 5)], "W")
+        c.add(p)
+    return c.image()
+
+
+ZAP_FRAMES = ["a", "b"]   # 12x10 electric ball, MUST match pickups.gd ZAP_FRAME_COUNT
+
+
+def zap_ball(f):
+    c = Canvas(12, 10)
+    p = Part().ellipse(5.5, 4.5, 3.4, 3.0, "Y")
+    p.dot([(4, 3), (5, 3)], "W")
+    c.add(p)
+    sp = [(0, 2), (1, 7), (10, 1), (11, 6)] if f == "a" else [(0, 6), (1, 1), (10, 7), (11, 3)]
+    c.set(sp, "A")
+    return c.image()
+
+
 def barrel():
     """16x16 throwable barrel (boss arena). Rolls when thrown."""
     c = Canvas(16, 16)
@@ -780,7 +838,7 @@ def hearts():
 
 
 # ---------------------------------------------------------------- 3x5 font
-FONT_ORDER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!'.-:/ "
+FONT_ORDER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!'.-:/+? "
 FONT_ROWS = """
 A .#. #.# ### #.# #.#
 B ##. #.# ##. #.# ##.
@@ -824,6 +882,8 @@ Z ### ..# .#. #.. ###
 - ... ... ### ... ...
 : ... .#. ... .#. ...
 / ..# ..# .#. #.. #..
++ ... .#. ### .#. ...
+? ##. ..# .#. ... .#.
 """
 FONT = {line[0]: "".join(line[2:].split()) for line in FONT_ROWS.strip("\n").split("\n")}
 FONT[" "] = "." * 15
@@ -937,6 +997,8 @@ def main():
     save(crate(), "crate.png")
     save(bone(), "bone.png")
     save(barrel(), "barrel.png")
+    save(sheet([shop_icon(k) for k in SHOP_ICONS], 16, 16), "shop_icons.png")
+    save(sheet([zap_ball(f) for f in ZAP_FRAMES], 12, 10), "zap.png")
     save(water(), "water.png")
     save(sheet([tile(t) for t in TILE_ORDER], 16, 16), "tiles.png")
     save(hills(), "hills.png")
