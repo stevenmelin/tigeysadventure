@@ -44,6 +44,10 @@ const MUSIC_LEVEL := preload("res://audio/music/level1_energetic_platformer.ogg"
 const MUSIC_BOSS := preload("res://audio/music/boss_the_big_baddie.ogg")
 const MUSIC_VICTORY := preload("res://audio/music/victory_retro.ogg")
 const MUSIC_DB := -7.0     # music sits under the SFX
+const SPEAKER_TEX := preload("res://assets/speaker.png")
+const SPEAKER_FRAME_COUNT := 2   # on, off - MUST match SPEAKER_FRAMES in tools/make_art.py
+const SPEAKER_RECT := Rect2(140, 1, 18, 16)   # tap area, top-right of the game picture
+const SETTINGS_PATH := "user://settings.cfg"
 const SFX_VOICES := 8
 
 const TILE := 16
@@ -88,6 +92,7 @@ const INPUT_KEYS := {
 	"jump": [KEY_Z, KEY_SPACE, KEY_UP, KEY_W, KEY_K],
 	"attack": [KEY_X, KEY_J],
 	"swap": [KEY_C, KEY_SHIFT, KEY_L],
+	"toggle_sound": [KEY_M],
 }
 const CLOUDS := [Vector2(20, 14), Vector2(120, 30), Vector2(210, 10), Vector2(330, 26),
 	Vector2(450, 16), Vector2(560, 34), Vector2(680, 12), Vector2(800, 24), Vector2(930, 18)]
@@ -131,6 +136,8 @@ var _last_window := Vector2i.ZERO
 var _music: AudioStreamPlayer
 var _voices: Array = []
 var _next_voice := 0
+var sound_on := true
+var _toggle_cooldown := 0.0
 
 
 func _ready() -> void:
@@ -168,7 +175,7 @@ func _setup_input() -> void:
 			"jump": [JOY_BUTTON_A], "attack": [JOY_BUTTON_X, JOY_BUTTON_B],
 			"swap": [JOY_BUTTON_Y, JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_BACK],
 		}
-		for idx in pad_buttons[action]:
+		for idx in pad_buttons.get(action, []):
 			var b := InputEventJoypadButton.new()
 			b.button_index = idx
 			InputMap.action_add_event(action, b)
@@ -476,12 +483,47 @@ func crate_hits(rect: Rect2, dir: int) -> bool:
 # ------------------------------------------------------------------ events
 
 func _build_audio() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) == OK:
+		sound_on = cfg.get_value("audio", "sound_on", true)
+	AudioServer.set_bus_mute(0, not sound_on)
 	_music = AudioStreamPlayer.new()
 	add_child(_music)
 	for i in SFX_VOICES:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_voices.append(p)
+
+
+## Speaker icon (tap/click) or M key. Also nudges the browser's audio awake (see web/ios_audio.js).
+func toggle_sound() -> void:
+	if _toggle_cooldown > 0.0:
+		return
+	_toggle_cooldown = 0.3
+	sound_on = not sound_on
+	AudioServer.set_bus_mute(0, not sound_on)
+	var cfg := ConfigFile.new()
+	cfg.set_value("audio", "sound_on", sound_on)
+	var err := cfg.save(SETTINGS_PATH)
+	if err != OK:
+		push_error("Could not save %s (error %d)" % [SETTINGS_PATH, err])
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.tigeyUnlockAudio && window.tigeyUnlockAudio()", true)
+	_hud.queue_redraw()
+
+
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed("toggle_sound"):
+		toggle_sound()
+		return
+	var pressed_at = null
+	if event is InputEventScreenTouch and event.pressed:
+		pressed_at = event.position
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		pressed_at = event.position
+	if pressed_at != null and SPEAKER_RECT.has_point(pressed_at):
+		toggle_sound()
+		get_viewport().set_input_as_handled()
 
 
 func play_sfx(sfx_name: String) -> void:
@@ -676,6 +718,7 @@ func _lock_arena() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	_toggle_cooldown = maxf(_toggle_cooldown - delta, 0.0)
 	_update_camera()
 	_update_follower(delta)
 	_update_jessica(delta)
@@ -773,6 +816,7 @@ func _draw_tiles() -> void:
 func _draw_hud() -> void:
 	_hud.draw_texture(BONE_TEX, Vector2(2, 1))
 	PixelFont.draw_text(_hud, "X%d" % bones, Vector2(17, 4))
+	_hud.draw_texture_rect_region(SPEAKER_TEX, Rect2(142, 2, 16, 14), Rect2(0 if sound_on else 16, 0, 16, 14))
 	if _banner_t > 0.0 and _banner != "":
 		var w := maxi(PixelFont.width(_banner), PixelFont.width(_banner_sub)) + 12
 		var h := 22 if _banner_sub != "" else 13

@@ -862,6 +862,24 @@ def button(kind):
     return img
 
 
+SPEAKER_FRAMES = ["on", "off"]   # 16x14, MUST match main.gd SPEAKER_FRAME_COUNT
+
+
+def speaker(state):
+    c = Canvas(16, 14)
+    body = Part().rect(2, 5, 4, 8, "W")
+    for i in range(4):                          # cone
+        body.rect(5 + i, 5 - i, 5 + i, 8 + i, "W")
+    c.add(body)
+    if state == "on":
+        c.set([(11, 5), (11, 6), (11, 7), (11, 8), (13, 3), (14, 4), (14, 5), (14, 6), (14, 7), (14, 8), (14, 9), (13, 10)], "W")
+        c.set([(12, 4), (12, 9), (10, 5), (10, 8)], "K")
+    else:
+        for i in range(4):
+            c.set([(11 + i, 5 + i), (14 - i, 5 + i)], "R")
+    return c.image()
+
+
 def pals_icon():
     """48x48 app/home-screen icon: Tigey and Ellie side by side as pals, both facing right."""
     icon = Image.new("RGBA", (48, 48), (168, 216, 248, 255))
@@ -909,6 +927,7 @@ def main():
     save(font(), "font.png")
     save(sheet([button(b) for b in BUTTON_ORDER], 24, 24), "buttons.png")
     save(pals_icon().resize((192, 192), Image.NEAREST), "icon.png")
+    save(sheet([speaker(f) for f in SPEAKER_FRAMES], 16, 14), "speaker.png")
     print("art written to", OUT)
 
 

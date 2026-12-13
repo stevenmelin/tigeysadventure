@@ -155,6 +155,16 @@ for rel, src, listname in (("scripts/player.gd", player, "TIGEY_FRAMES"), ("scri
         for n in re.findall(r"\d+", val):
             if int(n) >= count:
                 fail(f"{rel}: {name} uses frame {n} but the sheet only has {count} frames")
+if len(art.get("SPEAKER_FRAMES", [])) != int(gd_const(main, "SPEAKER_FRAME_COUNT") or 0):
+    fail("main.gd SPEAKER_FRAME_COUNT does not match make_art.py SPEAKER_FRAMES")
+if png_size("assets/speaker.png")[0] != 16 * len(art.get("SPEAKER_FRAMES", [])):
+    fail("assets/speaker.png width does not match SPEAKER_FRAMES - rerun tools/make_art.py")
+if not os.path.exists(os.path.join(ROOT, "web", "ios_audio.js")):
+    fail("web/ios_audio.js is missing (iPhone audio unlock)")
+elif 'src=\\"ios_audio.js\\"' not in read("export_presets.cfg"):
+    fail("export_presets.cfg head_include does not load ios_audio.js")
+elif "cp web/ios_audio.js build/web/" not in read(".github/workflows/build-web.yml"):
+    fail("CI workflow does not copy web/ios_audio.js next to index.html")
 if art.get("FONT_ORDER") != (gd_const(font, "ORDER") or "").strip('"'):
     fail("pixel_font.gd ORDER does not match tools/make_art.py FONT_ORDER")
 buttons = art.get("BUTTON_ORDER", [])

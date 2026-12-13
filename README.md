@@ -27,7 +27,7 @@ Note: GitHub only hosts Pages for a **private** repo on a paid plan (GitHub Pro 
 - Jessica saved: *Retro Victory* stinger (SAGA IV)
 - 19 sound effects picked from the Pixel SFX Complete Collection v2.1 and leveled to match each other.
 
-On iPhone, turn off the silent switch to hear audio. Sound starts after your first tap.
+Sound starts after your first tap. The speaker icon in the top-right corner (or the M key) turns all sound on or off, and the game remembers your choice. On iPhone the game plays sound even with the silent switch on, like a music app does.
 
 ## Controls
 
