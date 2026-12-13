@@ -163,6 +163,8 @@ var _web_visibility_cb = null
 var _voice: AudioStreamPlayer
 var _music_extra_db := 0.0
 var _intro_pending := false
+var _intro_armed := false        # a first input has happened (web: audio may still be waking up)
+var _intro_wait := 0.0
 var _song_started := false
 var _toggle_cooldown := 0.0
 var _build_label_t := 0.0
@@ -701,8 +703,8 @@ func toggle_sound() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if _intro_pending and (event is InputEventScreenTouch or event is InputEventMouseButton or event is InputEventKey) and event.is_pressed():
-		get_tree().create_timer(0.15).timeout.connect(_start_intro)
+	if _intro_pending and (event is InputEventScreenTouch or event is InputEventMouseButton or event is InputEventKey or event is InputEventJoypadButton) and event.is_pressed():
+		_intro_armed = true
 	if event.is_action_pressed("toggle_sound"):
 		toggle_sound()
 		return
@@ -773,6 +775,7 @@ func _start_intro() -> void:
 	if not _intro_pending:
 		return
 	_intro_pending = false
+	print("[voice] intro start")
 	var t1 := play_voice("tigey_intro")
 	_show_banner("TIGEY", "", t1)
 	get_tree().create_timer(t1 + 0.25).timeout.connect(func():
@@ -999,8 +1002,30 @@ func _start_at_boss() -> void:
 	_update_camera()
 
 
+## Starts the voice intro after the player's first input of any kind (screen, on-screen buttons, keys, pad),
+## and on the web only once the browser's audio is actually running (iPhone unlocks it on touch release).
+func _update_intro(delta: float) -> void:
+	if not _intro_pending:
+		return
+	if not _intro_armed:
+		for a in BUTTON_ACTIONS:
+			if Input.is_action_pressed(a):
+				_intro_armed = true
+		if Input.is_anything_pressed():
+			_intro_armed = true
+		if not _intro_armed:
+			return
+	_intro_wait += delta
+	if OS.has_feature("web") and _intro_wait < 4.0:
+		var running = JavaScriptBridge.eval("(function(){var c=window.tigeyAudioContexts||[];return c.length>0&&c.every(function(x){return x.state==='running'});})()", true)
+		if not running:
+			return
+	_start_intro()
+
+
 func _process(delta: float) -> void:
 	_time += delta
+	_update_intro(delta)
 	_toggle_cooldown = maxf(_toggle_cooldown - delta, 0.0)
 	if _build_label_t > 0.0:
 		_build_label_t -= delta
