@@ -75,7 +75,7 @@ fx = read("scripts/fx.gd")
 main = read("scripts/main.gd")
 font = read("scripts/pixel_font.gd")
 sheets = [
-    ("assets/tigey.png", 24, "TIGEY_FRAMES", gd_const(player, "FRAME_COUNT"), "player.gd FRAME_COUNT"),
+    ("assets/tigey.png", 28, "TIGEY_FRAMES", gd_const(player, "FRAME_COUNT"), "player.gd FRAME_COUNT"),
     ("assets/bunny.png", 24, "BUNNY_FRAMES", gd_const(bunny, "FRAME_COUNT"), "bunny.gd FRAME_COUNT"),
     ("assets/fx.png", 16, "FX_FRAMES", gd_const(fx, "FX_FRAME_COUNT"), "fx.gd FX_FRAME_COUNT"),
     ("assets/tiles.png", 16, "TILE_ORDER", gd_const(main, "TILE_COUNT"), "main.gd TILE_COUNT"),
@@ -90,6 +90,53 @@ for png, fw, listname, gd_val, gd_name in sheets:
     w, _ = png_size(png)
     if w != fw * len(frames):
         fail(f"{png} is {w}px wide, expected {fw * len(frames)} ({len(frames)} x {fw}px) - rerun tools/make_art.py")
+# no sprite frame may touch its own edge (clipped ears/fists), except the bottom row where feet stand
+def _png_pixels(rel):
+    import zlib
+    data = open(os.path.join(ROOT, rel), "rb").read()
+    pos, idat, w, h, ctype = 8, b"", 0, 0, 0
+    while pos < len(data):
+        ln, typ = struct.unpack(">I4s", data[pos:pos + 8])
+        chunk = data[pos + 8:pos + 8 + ln]
+        if typ == b"IHDR":
+            w, h, depth, ctype = struct.unpack(">IIBB", chunk[:10])
+        elif typ == b"IDAT":
+            idat += chunk
+        pos += 12 + ln
+    if ctype != 6:
+        return None, w, h
+    raw, bpp, stride = zlib.decompress(idat), 4, w * 4
+    rows, prev, i = [], bytearray(stride), 0
+    for _ in range(h):
+        f, line = raw[i], bytearray(raw[i + 1:i + 1 + stride]); i += 1 + stride
+        for x in range(stride):
+            a = line[x - bpp] if x >= bpp else 0
+            b = prev[x]; c = prev[x - bpp] if x >= bpp else 0
+            if f == 1: line[x] = (line[x] + a) & 255
+            elif f == 2: line[x] = (line[x] + b) & 255
+            elif f == 3: line[x] = (line[x] + (a + b) // 2) & 255
+            elif f == 4:
+                pp = a + b - c; pa, pb, pc = abs(pp - a), abs(pp - b), abs(pp - c)
+                line[x] = (line[x] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+        rows.append(line); prev = line
+    return rows, w, h
+
+for png, fw, listname, _, _ in sheets:
+    if png.endswith("tiles.png"):
+        continue
+    rows, w, h = _png_pixels(png)
+    if rows is None:
+        fail(f"{png}: expected an RGBA PNG")
+        continue
+    for f in range(w // fw):
+        alpha = lambda x, y: rows[y][(f * fw + x) * 4 + 3]
+        edges = {"top": any(alpha(x, 0) for x in range(fw)),
+                 "left": any(alpha(0, y) for y in range(h - 1)),
+                 "right": any(alpha(fw - 1, y) for y in range(h - 1))}
+        for side, hit in edges.items():
+            if hit:
+                fail(f"{png} frame {f} ({art[listname][f]}) touches the {side} edge - art is being clipped")
+
 # every frame index used in a script must be inside its sheet
 for rel, src, listname in (("scripts/player.gd", player, "TIGEY_FRAMES"), ("scripts/bunny.gd", bunny, "BUNNY_FRAMES")):
     count = len(art.get(listname, []))

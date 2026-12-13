@@ -66,8 +66,9 @@ class Part:
 
 
 class Canvas:
-    def __init__(self, w, h):
+    def __init__(self, w, h, ox=0, oy=0):
         self.w, self.h = w, h
+        self.ox, self.oy = ox, oy   # shifts the drawing inside a larger frame (head/fist room)
         self.px = {}
 
     def add(self, part, outline=True):
@@ -86,6 +87,7 @@ class Canvas:
     def image(self):
         img = Image.new("RGBA", (self.w, self.h), (0, 0, 0, 0))
         for (x, y), c in self.px.items():
+            x, y = x + self.ox, y + self.oy
             if 0 <= x < self.w and 0 <= y < self.h:
                 img.putpixel((x, y), PAL[c] + (255,))
         return img
@@ -103,13 +105,14 @@ def save(img, name):
 
 
 # ---------------------------------------------------------------- Tigey
-# 24x24 frames, facing RIGHT, feet on row 22 (outline row 23).
+# 28x28 frames, facing RIGHT. Drawn on a 24x24 grid shifted by (2, 4) so ears and fist never clip.
+TIGEY_FW, TIGEY_FH = 28, 28
 TIGEY_FRAMES = ["idle0", "idle1", "walk0", "walk1", "walk2", "walk3",
                 "jump", "fall", "punch0", "punch1", "punch2", "hurt"]
 
 
 def tigey(pose):
-    c = Canvas(24, 24)
+    c = Canvas(TIGEY_FW, TIGEY_FH, ox=2, oy=4)
     hx, hy = 12.0, 8.0          # head centre
     bx, by = 11.0, 16.5         # body centre
     feet = [(8.0, 21.3), (14.5, 21.3)]   # back, front
@@ -535,7 +538,7 @@ def button(kind):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    save(sheet([tigey(p) for p in TIGEY_FRAMES], 24, 24), "tigey.png")
+    save(sheet([tigey(p) for p in TIGEY_FRAMES], TIGEY_FW, TIGEY_FH), "tigey.png")
     save(sheet([bunny(p) for p in BUNNY_FRAMES], 24, 24), "bunny.png")
     save(sheet([fx(p) for p in FX_FRAMES], 16, 16), "fx.png")
     save(rock_small(), "rock.png")
@@ -550,7 +553,7 @@ def main():
     save(sheet([button(b) for b in BUTTON_ORDER], 24, 24), "buttons.png")
     icon = Image.new("RGBA", (24, 24), PAL["K"] + (255,))
     icon.paste(Image.new("RGBA", (22, 22), (168, 216, 248, 255)), (1, 1))
-    t = tigey("idle0")
+    t = tigey("idle0").crop((2, 4, 26, 28))
     icon.paste(t, (0, 0), t)
     save(icon.resize((96, 96), Image.NEAREST), "icon.png")
     print("art written to", OUT)

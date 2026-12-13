@@ -63,7 +63,7 @@ func _ready() -> void:
 	_sprite = Sprite2D.new()
 	_sprite.texture = TEX
 	_sprite.hframes = FRAME_COUNT
-	_sprite.position = Vector2(0, -12)
+	_sprite.position = Vector2(0, -14)   # 28x28 frame, feet on its bottom row
 	add_child(_sprite)
 	last_safe = position
 
