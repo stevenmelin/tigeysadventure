@@ -133,7 +133,7 @@ func _physics_process(delta: float) -> void:
 			_jump_buffer = 0.0
 			_coyote = 0.0
 			_jump_held = true
-			main.play_sfx_hook("jump")
+			main.play_sfx("jump")
 		if _jump_held and (not Input.is_action_pressed("jump") or not can_act):
 			_jump_held = false
 			if velocity.y < 0.0:
@@ -166,19 +166,19 @@ func _on_attack_pressed() -> void:
 	if carrying:
 		carrying.throw(facing)
 		carrying = null
-		main.play_sfx_hook("throw")
+		main.play_sfx("throw")
 		return
 	if is_on_floor():
 		var c: Node = main.crate_touching(body_rect())
 		if c:
 			carrying = c
 			c.pick_up(self)
-			main.play_sfx_hook("pick_up")
+			main.play_sfx("pick_up")
 			return
 	_attack_t = 0.0
 	_attack_done = false
 	_lunged = false
-	main.play_sfx_hook("punch" if leader() == "tigey" else "spit")
+	main.play_sfx("punch" if leader() == "tigey" else "spit")
 
 
 func _update_attack(delta: float) -> void:
@@ -228,12 +228,12 @@ func take_hit(from_x: float) -> void:
 		_invuln_t = INVULN_TIME
 		facing = -dir
 		velocity = Vector2(dir * 90.0, -140.0)
-		main.play_sfx_hook("hurt")
+		main.play_sfx("hurt")
 	else:
 		dead = true
 		_hurt_t = 99.0
 		velocity = Vector2(dir * 60.0, -200.0)
-		main.play_sfx_hook("hurt")
+		main.play_sfx("hurt")
 		main.on_player_died()
 
 

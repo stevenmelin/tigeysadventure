@@ -18,6 +18,34 @@ const BUTTONS_TEX := preload("res://assets/buttons.png")
 const JESSICA_TEX := preload("res://assets/jessica.png")
 const CAGE_TEX := preload("res://assets/cage.png")
 
+# Audio - Steven's own SFX (Pixel SFX Complete Collection) and music (SAGA series). See audio/SOURCES_*.txt
+const SFX := {
+	"jump": preload("res://audio/sfx/jump.ogg"),
+	"punch": preload("res://audio/sfx/punch.ogg"),
+	"spit": preload("res://audio/sfx/spit.ogg"),
+	"hit": preload("res://audio/sfx/hit.ogg"),
+	"clink": preload("res://audio/sfx/clink.ogg"),
+	"rock_break": preload("res://audio/sfx/rock_break.ogg"),
+	"bone": preload("res://audio/sfx/bone.ogg"),
+	"pick_up": preload("res://audio/sfx/pick_up.ogg"),
+	"throw": preload("res://audio/sfx/throw.ogg"),
+	"crate_break": preload("res://audio/sfx/crate_break.ogg"),
+	"buddy_join": preload("res://audio/sfx/buddy_join.ogg"),
+	"swap": preload("res://audio/sfx/swap.ogg"),
+	"hurt": preload("res://audio/sfx/hurt.ogg"),
+	"defeat": preload("res://audio/sfx/defeat.ogg"),
+	"died": preload("res://audio/sfx/died.ogg"),
+	"boss_intro": preload("res://audio/sfx/boss_intro.ogg"),
+	"boss_hit": preload("res://audio/sfx/boss_hit.ogg"),
+	"boss_land": preload("res://audio/sfx/boss_land.ogg"),
+	"boss_defeat": preload("res://audio/sfx/boss_defeat.ogg"),
+}
+const MUSIC_LEVEL := preload("res://audio/music/level1_energetic_platformer.ogg")
+const MUSIC_BOSS := preload("res://audio/music/boss_the_big_baddie.ogg")
+const MUSIC_VICTORY := preload("res://audio/music/victory_retro.ogg")
+const MUSIC_DB := -7.0     # music sits under the SFX
+const SFX_VOICES := 8
+
 const TILE := 16
 const VIEW := Vector2(160, 144)       # the game picture; portrait adds a control panel below it
 
@@ -100,6 +128,9 @@ var _cage: Sprite2D
 var _jessica: Sprite2D
 var _jessica_t := 0.0
 var _last_window := Vector2i.ZERO
+var _music: AudioStreamPlayer
+var _voices: Array = []
+var _next_voice := 0
 
 
 func _ready() -> void:
@@ -109,6 +140,8 @@ func _ready() -> void:
 	_parse_level()
 	_build_hud()
 	_build_touch_controls()
+	_build_audio()
+	play_music(MUSIC_LEVEL, true)
 	get_tree().root.size_changed.connect(_apply_layout)
 	_apply_layout()
 	var touch := DisplayServer.is_touchscreen_available() or _force_touch()
@@ -402,7 +435,7 @@ func _hit_enemies(rect: Rect2, dir: int) -> bool:
 			if b.hit(dir):
 				landed = true
 				spawn_fx("spark", rect.intersection(b.body_rect()).get_center())
-				play_sfx_hook("hit")
+				play_sfx("hit")
 	if boss and is_instance_valid(boss) and rect.intersects(boss.body_rect()):
 		if boss.hit(dir):
 			landed = true
@@ -442,8 +475,39 @@ func crate_hits(rect: Rect2, dir: int) -> bool:
 
 # ------------------------------------------------------------------ events
 
-func play_sfx_hook(_name: String) -> void:
-	pass   # sound effects + music slot in here once Steven's audio is added
+func _build_audio() -> void:
+	_music = AudioStreamPlayer.new()
+	add_child(_music)
+	for i in SFX_VOICES:
+		var p := AudioStreamPlayer.new()
+		add_child(p)
+		_voices.append(p)
+
+
+func play_sfx(sfx_name: String) -> void:
+	if sfx_name == "win":
+		play_music(MUSIC_VICTORY, false)
+		return
+	if not SFX.has(sfx_name):
+		push_error("play_sfx: no sound called '%s' in main.gd SFX" % sfx_name)
+		return
+	var p: AudioStreamPlayer = _voices[_next_voice]
+	_next_voice = (_next_voice + 1) % _voices.size()
+	p.stream = SFX[sfx_name]
+	p.play()
+
+
+func play_music(stream: AudioStreamOggVorbis, loop: bool, extra_db := 0.0) -> void:
+	stream.loop = loop
+	_music.stream = stream
+	_music.volume_db = MUSIC_DB + extra_db
+	_music.play()
+
+
+func stop_music(fade := 0.6) -> void:
+	var t := create_tween()
+	t.tween_property(_music, "volume_db", -60.0, fade)
+	t.tween_callback(_music.stop)
 
 
 func spawn_fx(kind: String, pos: Vector2) -> Node2D:
@@ -472,7 +536,7 @@ func _spawn_debris(kind: String, pos: Vector2, dir: int, n: int) -> void:
 
 func on_rock_broken(r: Node, dir: int) -> void:
 	rocks.erase(r)
-	play_sfx_hook("rock_break")
+	play_sfx("rock_break")
 	var center: Vector2 = r.body_rect().get_center()
 	_spawn_debris("debris", center, dir, 6 if r.boulder else 4)
 	for i in r.bones:
@@ -487,7 +551,7 @@ func on_rock_broken(r: Node, dir: int) -> void:
 func on_bone_collected(_b: Node) -> void:
 	bones += 1
 	spawn_fx("spark", _b.position + Vector2(0, -5))
-	play_sfx_hook("bone")
+	play_sfx("bone")
 	_hud.queue_redraw()
 
 
@@ -495,12 +559,12 @@ func on_crate_smashed(c: Node) -> void:
 	crates.erase(c)
 	_spawn_debris("wood", c.position + Vector2(0, -8), 1, 4)
 	spawn_fx("poof", c.position + Vector2(0, -8))
-	play_sfx_hook("crate_break")
+	play_sfx("crate_break")
 	if hero.party.size() < 2 and not hero.dead:
 		var missing := "ellie" if hero.leader() == "tigey" else "tigey"
 		hero.join(missing)
 		_follower_pos = c.position
-		play_sfx_hook("buddy_join")
+		play_sfx("buddy_join")
 
 
 func on_buddy_lost(who: String, pos: Vector2, dir: int) -> void:
@@ -519,24 +583,25 @@ func on_swapped() -> void:
 	var p := hero.position
 	hero.position = Vector2(_follower_pos.x, p.y) if absf(_follower_pos.x - p.x) < 24.0 else p
 	_follower_pos = p
-	play_sfx_hook("swap")
+	play_sfx("swap")
 
 
 func on_bunny_defeated(b: Node) -> void:
 	bunnies.erase(b)
 	spawn_fx("poof", b.position + Vector2(0, -8))
-	play_sfx_hook("defeat")
+	play_sfx("defeat")
 
 
 func on_boss_landed(pos: Vector2) -> void:
 	_shake = 0.3
 	spawn_fx("poof", pos + Vector2(-14, -4))
 	spawn_fx("poof", pos + Vector2(14, -4))
-	play_sfx_hook("boss_land")
+	play_sfx("boss_land")
 
 
 func on_boss_defeated() -> void:
-	play_sfx_hook("boss_defeat")
+	play_sfx("boss_defeat")
+	stop_music(1.0)
 	_show_banner("BIG TEDDY IS DOWN!", "", 1.8)
 	get_tree().create_timer(1.6).timeout.connect(_finish_boss)
 
@@ -558,7 +623,7 @@ func _free_jessica() -> void:
 	_won = true
 	hero.controls_locked = true
 	_show_banner("JESSICA IS SAVED!", "DEMO CLEAR - THANKS!", 99.0)
-	play_sfx_hook("win")
+	play_sfx("win")
 	get_tree().create_timer(7.0).timeout.connect(func(): get_tree().reload_current_scene())
 
 
@@ -568,6 +633,8 @@ func on_player_fell() -> void:
 
 func on_player_died() -> void:
 	hero.controls_locked = true
+	stop_music(0.3)
+	play_sfx("died")
 	_show_banner("OUCH!", "TRY AGAIN", 2.0)
 	get_tree().create_timer(1.6).timeout.connect(func(): get_tree().reload_current_scene())
 
@@ -600,7 +667,8 @@ func _lock_arena() -> void:
 	_arena_locked = true
 	_add_wall(Rect2(_arena_left - TILE, -VIEW.y, TILE, VIEW.y * 3))
 	_show_banner("BIG TEDDY!", "SAVE JESSICA!", 2.0)
-	play_sfx_hook("boss_intro")
+	play_sfx("boss_intro")
+	play_music(MUSIC_BOSS, true, 2.0)
 	get_tree().create_timer(1.5).timeout.connect(func():
 		if boss and is_instance_valid(boss):
 			boss.activate())

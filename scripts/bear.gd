@@ -65,7 +65,7 @@ func hit(dir: int) -> bool:
 		return false
 	hp -= 1
 	_invuln = 0.6
-	main.play_sfx_hook("boss_hit")
+	main.play_sfx("boss_hit")
 	if hp <= 0:
 		alive = false
 		state = "dizzy"

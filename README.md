@@ -21,6 +21,14 @@ Note: GitHub only hosts Pages for a **private** repo on a paid plan (GitHub Pro 
 3. In this repo's **Settings → Secrets and variables → Actions**, add secret **BUTLER_API_KEY** (the key) and variable **ITCH_GAME** (for example `yourname/tigeys-adventure`).
 4. After the next push, set the uploaded **web** file to "This file will be played in the browser" on the itch.io edit page (one time only).
 
+## Music & sound
+- Level: *Energetic Platformer* (SAGA V)
+- Boss: *The Big Baddie* (SAGA III)
+- Jessica saved: *Retro Victory* stinger (SAGA IV)
+- 19 sound effects picked from the Pixel SFX Complete Collection v2.1 and leveled to match each other.
+
+On iPhone, turn off the silent switch to hear audio. Sound starts after your first tap.
+
 ## Controls
 
 | Action | Keyboard | Gamepad | iPhone (on-screen) |
@@ -45,4 +53,4 @@ On iPhone held upright, the game fills the top of the screen and the buttons sit
 - `tools/make_art.py` draws every sprite in code (original pixel art; Pillow needed). Re-run it after changing art.
 - `tools/audit.py` is a static check with no installs needed. CI runs it first.
 - `scripts/autotest.gd` is a robot playtester. CI runs `godot --headless -- --autotest` and fails the build unless every mechanic works: rock and boulder break, punch and water defeat bunnies, swap works, a thrown crate brings the buddy back, Big Teddy goes down and Jessica is freed. Add `--touch` to show the phone buttons on a desktop.
-- Sound hook: `main.gd → play_sfx_hook(name)` is called for jump, punch, spit, hit, clink, rock_break, bone, pick_up, throw, crate_break, buddy_join, swap, hurt, defeat, boss_intro, boss_hit, boss_land, boss_defeat and win. That's where music and SFX plug in.
+- Audio: Steven's own music and SFX live in `audio/` (where each one came from is listed in `audio/SOURCES_music.txt` and `audio/SOURCES_sfx.txt`). `main.gd → play_sfx(name)` plays the sound for jump, punch, spit, hit, clink, rock_break, bone, pick_up, throw, crate_break, buddy_join, swap, hurt, defeat, boss_intro, boss_hit, boss_land, boss_defeat, died and win. To swap a sound, replace its .ogg in `audio/sfx/` and keep the same file name.

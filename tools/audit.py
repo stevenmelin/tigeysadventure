@@ -214,6 +214,21 @@ for rel in gd_files():
         if name not in main_funcs and name not in main_props:
             fail(f"{rel}: calls main.{name} but main.gd has no such function/variable")
 
+# 5b. every play_sfx("name") has a sound loaded in main.gd SFX, and every SFX file exists
+sfx_block = re.search(r"const SFX := \{(.*?)\n\}", main, re.S)
+sfx_names = set(re.findall(r'"(\w+)": preload', sfx_block.group(1))) if sfx_block else set()
+if not sfx_block:
+    fail("main.gd: const SFX dictionary missing")
+for rel in gd_files():
+    for name in re.findall(r'play_sfx\("(\w+)"', read(rel)):
+        if name not in sfx_names and name != "win":
+            fail(f"{rel}: play_sfx(\"{name}\") but main.gd SFX has no '{name}' sound")
+    if re.search(r'play_sfx\((?!")', read(rel).replace("func play_sfx(", "")):
+        fail(f"{rel}: play_sfx() called with a non-literal name - the audit can't check it")
+for name in sfx_names:
+    if not os.path.exists(os.path.join(ROOT, "audio", "sfx", name + ".ogg")):
+        fail(f"main.gd SFX '{name}' has no audio/sfx/{name}.ogg")
+
 # 6. export preset name matches the CI workflow ---------------------------------
 presets = re.findall(r'^name="([^"]+)"', read("export_presets.cfg"), re.M)
 wf_path = ".github/workflows/build-web.yml"

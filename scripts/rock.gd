@@ -58,7 +58,7 @@ func hit(dir: int) -> bool:
 	if hp > 0:
 		_sprite.frame = BOULDER_HP - hp   # crack1, crack2
 		_shake = 0.15
-		main.play_sfx_hook("clink")
+		main.play_sfx("clink")
 		return true
 	breaking = true
 	_cs.set_deferred("disabled", true)

@@ -1,0 +1,19 @@
+hit <- Pixel SFX I - Characters & Creatures/Damage/Punch/Damage - Punch 03.wav
+clink <- Pixel SFX I - Characters & Creatures/Damage/Impact/Damage - Impact 05.wav
+pick_up <- Pixel SFX V - Menus & Objects/Items/Interact/Place Object/Items - Interact - Place Object 01.wav
+hurt <- Pixel SFX VI - Retro Suite/Retro Damage/Retro Damage 17.wav
+rock_break <- Pixel SFX IV - World & Environment/Environment/Crumble/Environment - Crumble 14.wav
+jump <- Pixel SFX IV - World & Environment/Movement/Jump/Movement - Jump 15.wav
+buddy_join <- Pixel SFX V - Menus & Objects/Menus/Positive/GUI - Positive 07.wav
+spit <- Pixel SFX V - Menus & Objects/Objects/Bubble/Objects - Bubble 06.wav
+boss_defeat <- Pixel SFX I - Characters & Creatures/Creatures/Roars/Creatures - Roars 09.wav
+punch <- Pixel SFX VI - Retro Suite/Retro Melee/Swing/Retro Melee - Swing 03.wav
+bone <- Pixel SFX VI - Retro Suite/Retro Pickups/Retro Pickups 04.wav
+defeat <- Pixel SFX I - Characters & Creatures/Death/Death 02.wav
+boss_intro <- Pixel SFX I - Characters & Creatures/Creatures/Roars/Creatures - Roars 06.wav
+throw <- Pixel SFX VI - Retro Suite/Retro Melee/Swing/Retro Melee - Swing 12.wav
+boss_hit <- Pixel SFX I - Characters & Creatures/Damage/Boss/Damage - Boss 01.wav
+crate_break <- Pixel SFX IV - World & Environment/Environment/Crumble/Environment - Crumble 08.wav
+swap <- Pixel SFX VI - Retro Suite/Retro Movements/Retro Movements 06.wav
+boss_land <- Pixel SFX IV - World & Environment/Movement/Land/Movement - Land 04.wav
+died <- Pixel SFX I - Characters & Creatures/Death/Death 20.wav

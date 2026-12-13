@@ -192,5 +192,8 @@ func _finish() -> void:
 		ok = ok and v
 	print("AUTOTEST bones collected: %d" % main.bones)
 	print("AUTOTEST PASS" if ok else "AUTOTEST FAIL")
+	main._music.stop()   # a stream still playing at quit makes Godot log a (harmless) leak ERROR
+	for v in main._voices:
+		v.stop()
 	await get_tree().create_timer(0.3).timeout
 	get_tree().quit(0 if ok else 1)
