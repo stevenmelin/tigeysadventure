@@ -10,15 +10,16 @@ Every time a change is pushed, GitHub rebuilds the game and updates that link in
 
 ### One-time setup (only needed once)
 1. Open https://github.com/stevenmelin/tigeysadventure/settings/pages
-2. Under **Build and deployment → Source**, choose **GitHub Actions**.
-3. Open the **Actions** tab, click **Build web playtest**, then **Run workflow**.
+2. Under **Build and deployment → Source**, choose **Deploy from a branch**.
+3. Pick branch **gh-pages**, folder **/ (root)**, and click **Save**. The link works about a minute later.
 
-Note: GitHub only hosts Pages for a **private** repo on a paid plan (GitHub Pro or higher). On a free plan, either make the repo public or use the download option below.
+Note: GitHub only hosts Pages for a **private** repo on a paid plan (GitHub Pro or higher). On a free plan, either make the repo public, or use itch.io below.
 
-### Backup: play without the link
-1. Open the **Actions** tab and click the newest green run.
-2. Scroll to **Artifacts** and download **tigeys-adventure-web**.
-3. Unzip it. Browsers block games opened straight from a folder, so this route is mainly for sharing the files with a host like itch.io.
+### Option: itch.io playtest page (works with a private repo, can be password-protected)
+1. On itch.io, create a new project (Kind of project: **HTML**), leave it as a draft or restricted with a password, and save it.
+2. Get an API key at https://itch.io/user/settings/api-keys.
+3. In this repo's **Settings → Secrets and variables → Actions**, add secret **BUTLER_API_KEY** (the key) and variable **ITCH_GAME** (for example `yourname/tigeys-adventure`).
+4. After the next push, set the uploaded **web** file to "This file will be played in the browser" on the itch.io edit page (one time only).
 
 ## Controls
 

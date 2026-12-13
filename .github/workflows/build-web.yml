@@ -6,12 +6,10 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
-  pages: write
-  id-token: write
+  contents: write
 
 concurrency:
-  group: pages
+  group: playtest
   cancel-in-progress: true
 
 env:
@@ -60,24 +58,26 @@ jobs:
           godot --headless --export-release "Web" build/web/index.html 2>&1 | tee export.log
           test -f build/web/index.wasm || { echo "::error::Web export produced no index.wasm (see export.log above)"; exit 1; }
 
-      - name: Upload playable build (download from the run page)
-        uses: actions/upload-artifact@v4
+      # Publishes to the gh-pages branch (no artifact storage used).
+      # GitHub Pages must be set to "Deploy from a branch: gh-pages" (see README).
+      - name: Publish playtest to gh-pages branch
+        uses: peaceiris/actions-gh-pages@v4
         with:
-          name: tigeys-adventure-web
-          path: build/web
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: build/web
+          publish_branch: gh-pages
+          force_orphan: true
+          commit_message: "Playtest build ${{ github.sha }}"
 
-      - name: Package for GitHub Pages
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: build/web
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    steps:
-      - name: Publish playtest page
-        id: deploy
-        uses: actions/deploy-pages@v4
+      # Optional: also push to an itch.io page (can be password-protected).
+      # Turns on when repo secret BUTLER_API_KEY and repo variable ITCH_GAME (e.g. yourname/tigeys-adventure) exist.
+      - name: Publish to itch.io (optional)
+        if: ${{ vars.ITCH_GAME != '' }}
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$BUTLER_API_KEY" || { echo "::error::ITCH_GAME is set but secret BUTLER_API_KEY is missing"; exit 1; }
+          curl -sSLf -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip -d butler && chmod +x butler/butler
+          ./butler/butler push build/web "${{ vars.ITCH_GAME }}:web" --userversion "${GITHUB_SHA::7}"
