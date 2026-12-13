@@ -141,7 +141,9 @@ var _music: AudioStreamPlayer
 var _voices: Array = []
 var _next_voice := 0
 var sound_on := true
+var build_id := ""
 var _toggle_cooldown := 0.0
+var _build_label_t := 0.0
 
 
 func _ready() -> void:
@@ -152,6 +154,8 @@ func _ready() -> void:
 	_build_hud()
 	_build_touch_controls()
 	_build_audio()
+	if OS.has_feature("web"):
+		build_id = str(JavaScriptBridge.eval("window.TIGEY_BUILD || ''", true))
 	if boss_checkpoint:
 		_start_at_boss()
 	else:
@@ -161,6 +165,8 @@ func _ready() -> void:
 	var touch := DisplayServer.is_touchscreen_available() or _force_touch()
 	if not boss_checkpoint:
 		_show_banner("TIGEY'S ADVENTURE", "A JUMP  B ATTACK" if touch else "Z JUMP X ATTACK C SWAP", 4.0)
+	if build_id != "" and not _panel.visible:
+		_build_label_t = 5.0
 	if "--autotest" in OS.get_cmdline_user_args():
 		var t: Node = load("res://scripts/autotest.gd").new()
 		t.set("main", self)
@@ -764,6 +770,10 @@ func _start_at_boss() -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	_toggle_cooldown = maxf(_toggle_cooldown - delta, 0.0)
+	if _build_label_t > 0.0:
+		_build_label_t -= delta
+		if _build_label_t <= 0.0:
+			_hud.queue_redraw()
 	_update_camera()
 	_update_follower(delta)
 	_update_jessica(delta)
@@ -862,6 +872,8 @@ func _draw_hud() -> void:
 	_hud.draw_texture(BONE_TEX, Vector2(2, 1))
 	PixelFont.draw_text(_hud, "X%d" % bones, Vector2(17, 4))
 	_hud.draw_texture_rect_region(SPEAKER_TEX, Rect2(142, 2, 16, 14), Rect2(0 if sound_on else 16, 0, 16, 14))
+	if _build_label_t > 0.0:
+		PixelFont.draw_text(_hud, "BUILD " + build_id.to_upper(), Vector2(2, 137), Color(1, 1, 1, 0.8))
 	if _banner_t > 0.0 and _banner != "":
 		var w := maxi(PixelFont.width(_banner), PixelFont.width(_banner_sub)) + 12
 		var h := 22 if _banner_sub != "" else 13
@@ -881,4 +893,4 @@ func _draw_panel() -> void:
 		PixelFont.draw_centered(_panel, "SWAP", 80, top + h * 0.66 + 27, dim)
 	else:
 		PixelFont.draw_centered(_panel, "Z JUMP  X ATTACK  C SWAP", 80, top + h * 0.4, dim)
-	PixelFont.draw_centered(_panel, "TIGEY'S ADVENTURE", 80, view_h - 10, dim)
+	PixelFont.draw_centered(_panel, "TIGEY'S ADVENTURE" + ("  BUILD " + build_id.to_upper() if build_id != "" else ""), 80, view_h - 10, dim)

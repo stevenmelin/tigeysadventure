@@ -163,6 +163,8 @@ if not os.path.exists(os.path.join(ROOT, "web", "ios_audio.js")):
     fail("web/ios_audio.js is missing (iPhone audio unlock)")
 elif 'src=\\"ios_audio.js\\"' not in read("export_presets.cfg"):
     fail("export_presets.cfg head_include does not load ios_audio.js")
+elif "tools/stamp_web_build.sh" not in read(".github/workflows/build-web.yml"):
+    fail("CI workflow does not run tools/stamp_web_build.sh (phones would keep showing a cached old build)")
 elif "cp web/ios_audio.js build/web/" not in read(".github/workflows/build-web.yml"):
     fail("CI workflow does not copy web/ios_audio.js next to index.html")
 if art.get("FONT_ORDER") != (gd_const(font, "ORDER") or "").strip('"'):
