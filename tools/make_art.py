@@ -863,7 +863,7 @@ def button(kind):
 
 
 def pals_icon():
-    """48x48 app/home-screen icon: Tigey and Ellie side by side as pals, with a heart."""
+    """48x48 app/home-screen icon: Tigey and Ellie side by side as pals, both facing right."""
     icon = Image.new("RGBA", (48, 48), (168, 216, 248, 255))
     d = icon.load()
     for x in range(48):
@@ -877,22 +877,9 @@ def pals_icon():
                 if ((x - cx) / r) ** 2 + ((y - cy) / (r * 0.75)) ** 2 <= 1:
                     d[x, y] = PAL["W"] + (255,)
     t = tigey("idle0")
-    e = ellie("idle0").transpose(Image.FLIP_LEFT_RIGHT)
-    icon.paste(t, (-1, 9), t)
-    icon.paste(e, (19, 9), e)
-    heart = [".##.##.", "#######", "#######", ".#####.", "..###..", "...#..."]
-    for y, row in enumerate(heart):
-        for x, ch in enumerate(row):
-            if ch == "#":
-                d[21 + x, 6 + y] = PAL["R"] + (255,)
-    for y, row in enumerate(heart):
-        for x, ch in enumerate(row):
-            if ch == "#":
-                for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-                    inside = 0 <= ny < len(heart) and 0 <= nx < len(row) and heart[ny][nx] == "#"
-                    if not inside:
-                        d[21 + nx, 6 + ny] = PAL["K"] + (255,)
-    d[22, 7] = PAL["W"] + (255,)
+    e = ellie("idle0")
+    icon.paste(e, (-1, 9), e)      # Ellie behind, Tigey leading - both facing right
+    icon.paste(t, (19, 9), t)
     border = PAL["K"] + (255,)
     for i in range(48):
         d[i, 0] = d[i, 47] = d[0, i] = d[47, i] = border
