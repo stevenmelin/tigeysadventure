@@ -1,0 +1,5 @@
+Voices recorded by Steven Melin and his kids (owned).
+tigey_intro.ogg      <- Tigey_intro.m4a     pitch x1.22 (about +3.5 semitones), cleaned, trimmed
+ellie_intro.ogg      <- Ellie_intro.m4a     pitch x1.30 (about +4.5 semitones), cleaned, trimmed
+big_beary.ogg        <- Big_Beary.m4a       pitch x0.74 (about -5 semitones), 15% slower
+oh_jessica_song.ogg  <- Oh_Jessica_song.m4a pitch x1.22 (Tigey's voice)

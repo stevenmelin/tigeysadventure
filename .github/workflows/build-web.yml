@@ -57,7 +57,7 @@ jobs:
           mkdir -p build/web
           godot --headless --export-release "Web" build/web/index.html 2>&1 | tee export.log
           test -f build/web/index.wasm || { echo "::error::Web export produced no index.wasm (see export.log above)"; exit 1; }
-          cp web/ios_audio.js build/web/
+          cp web/*.js build/web/
           grep -q 'src="ios_audio.js"' build/web/index.html || { echo "::error::index.html does not load ios_audio.js (check head_include in export_presets.cfg)"; exit 1; }
           bash tools/stamp_web_build.sh build/web "${GITHUB_SHA::7}"
 

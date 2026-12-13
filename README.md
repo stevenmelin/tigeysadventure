@@ -1,12 +1,14 @@
 # Tigey's Adventure
 
+A rainforest adventure.
+
 A GBC-era style platformer starring Tigey. Built in Godot 4.3, all builds run in the cloud on GitHub.
 
 ## START HERE: playtest in your browser (Mac, PC or iPhone)
 
-**Playtest link:** https://stevenmelin.github.io/tigeysadventure/
+**Playtest link (always the newest version):** https://stevenmelin.github.io/tigeysadventure/
 
-Every time a change is pushed, GitHub rebuilds the game and updates that link in about 3-5 minutes. Refresh the page to get the newest version.
+Every time a change is pushed, GitHub rebuilds the game in about 3-5 minutes. The page checks for a newer build each time it opens and each time you come back to it, and updates itself, so you never need a different link. The build code appears in the bottom corner (sideways) or the bottom of the control panel (upright).
 
 ### One-time setup (only needed once)
 1. Open https://github.com/stevenmelin/tigeysadventure/settings/pages
@@ -20,6 +22,12 @@ Note: GitHub only hosts Pages for a **private** repo on a paid plan (GitHub Pro 
 2. Get an API key at https://itch.io/user/settings/api-keys.
 3. In this repo's **Settings → Secrets and variables → Actions**, add secret **BUTLER_API_KEY** (the key) and variable **ITCH_GAME** (for example `yourname/tigeys-adventure`).
 4. After the next push, set the uploaded **web** file to "This file will be played in the browser" on the itch.io edit page (one time only).
+
+## Voices
+Recorded by Steven and his kids:
+- Game start: Tigey introduces himself, then Ellie (both pitched up). On the web this starts with your first tap.
+- Big Teddy speaks when the boss fight starts (pitched down and slowed).
+- When Jessica is freed and reaches Tigey, he sings "Oh Jessica".
 
 ## Music & sound
 - Level: *Sunny Platforming* (SAGA II)

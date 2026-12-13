@@ -234,6 +234,17 @@ func _try_swap() -> void:
 	main.on_swapped()
 
 
+## Puts `member` in front (brings them back if they were knocked away). Used for the ending.
+func make_leader(member: String) -> void:
+	if not party.has(member):
+		party.append(member)
+		member_hp[member] = max_hp
+	while party[0] != member:
+		party.push_back(party.pop_front())
+	_refresh_texture()
+	_shield_fx.queue_redraw()
+
+
 func join(member: String) -> void:
 	if party.has(member):
 		push_error("join(): %s is already in the party" % member)

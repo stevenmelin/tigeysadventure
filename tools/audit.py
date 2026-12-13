@@ -165,8 +165,10 @@ elif 'src=\\"ios_audio.js\\"' not in read("export_presets.cfg"):
     fail("export_presets.cfg head_include does not load ios_audio.js")
 elif "tools/stamp_web_build.sh" not in read(".github/workflows/build-web.yml"):
     fail("CI workflow does not run tools/stamp_web_build.sh (phones would keep showing a cached old build)")
-elif "cp web/ios_audio.js build/web/" not in read(".github/workflows/build-web.yml"):
-    fail("CI workflow does not copy web/ios_audio.js next to index.html")
+elif "cp web/*.js build/web/" not in read(".github/workflows/build-web.yml"):
+    fail("CI workflow does not copy web/*.js next to index.html")
+if "version_check.js" not in read("tools/stamp_web_build.sh") or not os.path.exists(os.path.join(ROOT, "web", "version_check.js")):
+    fail("one-link auto-update not wired: web/version_check.js + stamp_web_build.sh must load it and write version.txt")
 overlay_src = read("scripts/overlay.gd")
 shop_ids = re.findall(r'\{"id": "(\w+)"', overlay_src)
 if shop_ids != art.get("SHOP_ICONS"):
@@ -262,6 +264,19 @@ for rel in gd_files():
 for name in sfx_names:
     if not os.path.exists(os.path.join(ROOT, "audio", "sfx", name + ".ogg")):
         fail(f"main.gd SFX '{name}' has no audio/sfx/{name}.ogg")
+
+# 5c. every play_voice("name") has a clip in main.gd VOICES and the file exists
+vblock = re.search(r"const VOICES := \{(.*?)\n\}", main, re.S)
+vnames = dict(re.findall(r'"(\w+)": preload\("res://([^"]+)"\)', vblock.group(1))) if vblock else {}
+if not vblock:
+    fail("main.gd: const VOICES dictionary missing")
+for rel in gd_files():
+    for name in re.findall(r'play_voice\("(\w+)"', read(rel)):
+        if name not in vnames:
+            fail(f"{rel}: play_voice(\"{name}\") but main.gd VOICES has no '{name}'")
+for name in vnames:
+    if f'play_voice("{name}"' not in "".join(read(r) for r in gd_files()):
+        fail(f"voice '{name}' is loaded but never played")
 
 # 6. export preset name matches the CI workflow ---------------------------------
 presets = re.findall(r'^name="([^"]+)"', read("export_presets.cfg"), re.M)

@@ -13,7 +13,7 @@ const FxScript := preload("res://scripts/fx.gd")
 const OverlayScript := preload("res://scripts/overlay.gd")
 const TILES_TEX := preload("res://assets/tiles.png")
 const HILLS_TEX := preload("res://assets/hills.png")
-const CLOUD_TEX := preload("res://assets/cloud.png")
+const CANOPY_TEX := preload("res://assets/canopy_top.png")   # hanging leaves + vines (near parallax)
 const BONE_TEX := preload("res://assets/bone.png")
 const BUTTONS_TEX := preload("res://assets/buttons.png")
 const JESSICA_TEX := preload("res://assets/jessica.png")
@@ -45,6 +45,14 @@ const MUSIC_LEVEL := preload("res://audio/music/level1_sunny_platforming.ogg")
 const MUSIC_BOSS := preload("res://audio/music/boss_the_big_baddie.ogg")
 const MUSIC_VICTORY := preload("res://audio/music/victory_retro.ogg")
 const MUSIC_DB := -7.0     # music sits under the SFX
+const DUCK_DB := -14.0     # music dips this much while a voice plays
+# Voices recorded by Steven and his kids (pitch-shifted per character). See audio/SOURCES_voice.txt
+const VOICES := {
+	"tigey_intro": preload("res://audio/voice/tigey_intro.ogg"),
+	"ellie_intro": preload("res://audio/voice/ellie_intro.ogg"),
+	"big_beary": preload("res://audio/voice/big_beary.ogg"),
+	"oh_jessica": preload("res://audio/voice/oh_jessica_song.ogg"),
+}
 const SPEAKER_TEX := preload("res://assets/speaker.png")
 const SPEAKER_FRAME_COUNT := 2   # on, off - MUST match SPEAKER_FRAMES in tools/make_art.py
 const SPEAKER_RECT := Rect2(140, 1, 18, 16)   # tap area, top-right of the game picture
@@ -99,11 +107,11 @@ const INPUT_KEYS := {
 	"toggle_sound": [KEY_M],
 	"shop": [KEY_P, KEY_ENTER],
 }
-const CLOUDS := [Vector2(20, 14), Vector2(120, 30), Vector2(210, 10), Vector2(330, 26),
-	Vector2(450, 16), Vector2(560, 34), Vector2(680, 12), Vector2(800, 24), Vector2(930, 18)]
 
 ## Survives scene reloads: once you reach Big Teddy, dying restarts at the start of the boss fight.
 static var boss_checkpoint := false
+## The Tigey + Ellie intro voices play once per visit, not after every death.
+static var intro_played := false
 
 var hero: CharacterBody2D
 var bunnies: Array = []
@@ -149,6 +157,10 @@ var build_id := ""
 var upgrades := {}          # id -> true; saved with bones in SETTINGS_PATH
 var overlay: Node2D
 var _web_visibility_cb = null
+var _voice: AudioStreamPlayer
+var _music_extra_db := 0.0
+var _intro_pending := false
+var _song_started := false
 var _toggle_cooldown := 0.0
 var _build_label_t := 0.0
 
@@ -172,6 +184,11 @@ func _ready() -> void:
 	get_tree().root.size_changed.connect(_apply_layout)
 	_apply_layout()
 	var touch := DisplayServer.is_touchscreen_available() or _force_touch()
+	if not boss_checkpoint and not intro_played:
+		intro_played = true
+		_intro_pending = true
+		if not OS.has_feature("web"):
+			get_tree().create_timer(0.8).timeout.connect(_start_intro)   # web waits for the first tap (audio unlock)
 	if not boss_checkpoint:
 		_show_banner("TIGEY'S ADVENTURE", "TAP BONES FOR SHOP" if touch else "Z JUMP X ATTACK C SWAP P SHOP", 4.0)
 	if build_id != "" and not _panel.visible:
@@ -552,6 +569,9 @@ func _build_audio() -> void:
 	_music = AudioStreamPlayer.new()
 	_music.process_mode = Node.PROCESS_MODE_ALWAYS   # keeps playing in the shop (leaving the app suspends all audio in ios_audio.js)
 	add_child(_music)
+	_voice = AudioStreamPlayer.new()
+	_voice.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_voice)
 	for i in SFX_VOICES:
 		var p := AudioStreamPlayer.new()
 		p.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -655,6 +675,8 @@ func toggle_sound() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _intro_pending and (event is InputEventScreenTouch or event is InputEventMouseButton or event is InputEventKey) and event.is_pressed():
+		get_tree().create_timer(0.15).timeout.connect(_start_intro)
 	if event.is_action_pressed("toggle_sound"):
 		toggle_sound()
 		return
@@ -691,9 +713,39 @@ func play_sfx(sfx_name: String) -> void:
 
 func play_music(stream: AudioStreamOggVorbis, loop: bool, extra_db := 0.0) -> void:
 	stream.loop = loop
+	_music_extra_db = extra_db
 	_music.stream = stream
 	_music.volume_db = MUSIC_DB + extra_db
 	_music.play()
+
+
+## Plays a character voice with the music ducked underneath. Returns the clip length in seconds.
+func play_voice(voice_name: String, duck := true) -> float:
+	if not VOICES.has(voice_name):
+		push_error("play_voice: no voice called '%s' in main.gd VOICES" % voice_name)
+		return 0.0
+	var stream: AudioStream = VOICES[voice_name]
+	_voice.stream = stream
+	_voice.play()
+	var length := stream.get_length()
+	if duck and _music.playing:
+		var t := create_tween()
+		t.tween_property(_music, "volume_db", MUSIC_DB + _music_extra_db + DUCK_DB, 0.15)
+		t.tween_interval(maxf(length - 0.15, 0.0))
+		t.tween_property(_music, "volume_db", MUSIC_DB + _music_extra_db, 0.4)
+	return length
+
+
+## Game start: Tigey introduces himself, then Ellie.
+func _start_intro() -> void:
+	if not _intro_pending:
+		return
+	_intro_pending = false
+	var t1 := play_voice("tigey_intro")
+	_show_banner("TIGEY", "", t1)
+	get_tree().create_timer(t1 + 0.25).timeout.connect(func():
+		var t2 := play_voice("ellie_intro")
+		_show_banner("ELLIE", "", t2))
 
 
 func stop_music(fade := 0.6) -> void:
@@ -839,9 +891,22 @@ func _free_jessica() -> void:
 	_spawn_debris("debris", _cage_pos + Vector2(0, -16), -1, 5)
 	_won = true
 	hero.controls_locked = true
-	_show_banner("JESSICA IS SAVED!", "DEMO CLEAR - THANKS!", 99.0)
+	_show_banner("JESSICA IS SAVED!", "", 99.0)
 	play_sfx("win")
-	get_tree().create_timer(7.0).timeout.connect(func(): get_tree().reload_current_scene())
+	hero.make_leader("tigey")     # Tigey sings to Jessica when she reaches him
+	get_tree().create_timer(15.0).timeout.connect(func():
+		if not _song_started:
+			_sing_to_jessica())
+
+
+func _sing_to_jessica() -> void:
+	if _song_started:
+		return
+	_song_started = true
+	stop_music(0.4)
+	var song := play_voice("oh_jessica", false)
+	_show_banner("OH JESSICA!", "DEMO CLEAR - THANKS!", 99.0)
+	get_tree().create_timer(song + 2.5).timeout.connect(func(): get_tree().reload_current_scene())
 
 
 func on_player_fell() -> void:
@@ -884,10 +949,10 @@ func _lock_arena() -> void:
 	_arena_locked = true
 	boss_checkpoint = true
 	_add_wall(Rect2(_arena_left - TILE, -VIEW.y, TILE, VIEW.y * 3))
-	_show_banner("BIG TEDDY!", "SAVE JESSICA!", 2.0)
-	play_sfx("boss_intro")
 	play_music(MUSIC_BOSS, true, 2.0)
-	get_tree().create_timer(1.5).timeout.connect(func():
+	var talk := play_voice("big_beary")
+	_show_banner("BIG TEDDY!", "SAVE JESSICA!", talk)
+	get_tree().create_timer(maxf(talk, 1.5)).timeout.connect(func():
 		if boss and is_instance_valid(boss):
 			boss.activate())
 
@@ -976,6 +1041,10 @@ func _update_jessica(delta: float) -> void:
 	if absf(dx) > 2.0:
 		_jessica.position.x += signf(dx) * minf(absf(dx), 40.0 * delta)
 		_jessica.flip_h = dx < 0.0
+	elif not _song_started:
+		_jessica.flip_h = true      # face Tigey
+		hero.facing = 1
+		_sing_to_jessica()
 	_jessica.frame = J_HAPPY[int(_jessica_t * 5.0) % 2]
 	_jessica.position.y = _cage_pos.y - 12.0 - (2.0 if _jessica.frame == J_HAPPY[1] else 0.0)
 
@@ -985,13 +1054,15 @@ func _update_jessica(delta: float) -> void:
 func _draw_hills() -> void:
 	var x := -128
 	while x < level_w * TILE + 128:
-		_bg_far.draw_texture(HILLS_TEX, Vector2(x, 56))
+		_bg_far.draw_texture(HILLS_TEX, Vector2(x, 28))
 		x += 128
 
 
 func _draw_clouds() -> void:
-	for c in CLOUDS:
-		_bg_clouds.draw_texture(CLOUD_TEX, c)
+	var x := -128
+	while x < level_w * TILE + 128:
+		_bg_clouds.draw_texture(CANOPY_TEX, Vector2(x, 0))
+		x += 128
 
 
 func _draw_tiles() -> void:

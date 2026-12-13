@@ -51,6 +51,7 @@
     if (silent) { var p = silent.play(); if (p && p.catch) p.catch(function () {}); }
     ctxs.forEach(function (c) { if (c.state !== "running") c.resume().catch(function () {}); });
     if (window.tigeyOnVisibility) window.tigeyOnVisibility(true);
+    if (window.tigeyCheckVersion) window.tigeyCheckVersion();
   }
   document.addEventListener("visibilitychange", function () { if (document.hidden) hide(); else show(); });
   window.addEventListener("pagehide", hide);

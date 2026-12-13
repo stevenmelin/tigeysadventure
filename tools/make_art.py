@@ -37,7 +37,16 @@ PAL = {
     "t": (232, 184, 124),    # teddy tan
     "w": (208, 144, 80),     # crate wood
     "F": (240, 96, 32),      # flame orange-red
+    # rainforest theme
+    "j": (96, 176, 64),      # moss / leaf light
+    "J": (32, 104, 48),      # jungle dark green
+    "m": (120, 72, 40),      # rich soil
+    "M": (72, 40, 24),       # soil dark
+    "v": (96, 164, 104),     # far canopy
+    "V": (60, 120, 88),      # far canopy shade
+    "q": (44, 92, 72),       # far trunks
 }
+SKY = (176, 224, 200)        # misty rainforest sky (main.gd / project.godot clear colour)
 
 # ---------------------------------------------------------------- helpers
 
@@ -726,20 +735,25 @@ def tile(name):
     if name in ("grass", "dirt"):
         for y in range(16):
             for x in range(16):
-                k = "b"
-                if (x * 7 + y * 13) % 11 == 0 or (x * 3 + y * 5) % 17 == 0:
-                    k = "n"
+                k = "m"
+                if (x * 5 + y * 11) % 13 == 0 or (x * 7 + y * 3) % 19 == 0:
+                    k = "M"
                 put(x, y, k)
-        if name == "grass":
+        for (x, y) in ((3, 10), (4, 10), (11, 13), (12, 13)):      # pebbles
+            put(x, y, "G")
+        if name == "grass":                       # thick moss with leafy edge and roots
             for x in range(16):
-                depth = 4 + (1 if (x % 4) in (1, 2) else 0)
+                depth = 4 + (2 if x % 5 in (1, 2) else 1 if x % 5 == 3 else 0)
                 for y in range(depth):
-                    put(x, y, "g")
-                put(x, depth, "d")
-                put(x, 0, "d")
-            for x in (2, 7, 11, 14):
-                put(x, 1, "d"); put(x, 2, "d")
-    elif name == "block":
+                    put(x, y, "j")
+                put(x, depth, "J")
+                put(x, 0, "J")
+            for x in (1, 6, 9, 13):
+                put(x, 1, "J"); put(x, 2, "J")
+            for (x, y) in ((4, 7), (4, 8), (5, 9), (12, 8), (12, 9)):  # roots
+                put(x, y, "M")
+            put(7, 1, "Y")
+    elif name == "block":                         # mossy temple stone
         for y in range(16):
             for x in range(16):
                 put(x, y, "s")
@@ -751,34 +765,72 @@ def tile(name):
             put(8, y, "K")
         for y in range(8, 15):
             put(4, y, "K"); put(12, y, "K")
-        for x in range(1, 7):
-            put(x, 1, "L")
-        for x in range(9, 15):
-            put(x, 1, "L")
-    elif name == "flower":
-        for (x, y) in ((7, 15), (7, 14), (7, 13), (8, 12), (6, 13)):
-            put(x, y, "d")
-        for (x, y) in ((7, 9), (6, 10), (8, 10), (7, 11)):
-            put(x, y, "P")
-        put(7, 10, "Y")
-    elif name == "tuft":
-        for (x, y) in ((5, 15), (5, 14), (6, 13), (8, 15), (8, 14), (8, 13), (8, 12), (10, 15), (10, 14), (11, 13)):
-            put(x, y, "d")
+        for x in range(1, 15):
+            put(x, 1, "j"); put(x, 2, "J" if x % 3 == 0 else "j")
+        for (x, y) in ((3, 3), (3, 4), (10, 3), (13, 3), (13, 4), (13, 5)):
+            put(x, y, "J")
+    elif name == "flower":                        # red rainforest bloom
+        for (x, y) in ((7, 15), (7, 14), (7, 13), (8, 12), (6, 13), (5, 12), (9, 13), (10, 12)):
+            put(x, y, "J")
+        for (x, y) in ((7, 8), (6, 9), (8, 9), (5, 10), (9, 10), (7, 11), (6, 10), (8, 10)):
+            put(x, y, "R")
+        put(7, 9, "Y"); put(7, 10, "Y")
+    elif name == "tuft":                          # fern
+        fronds = [(3, 15), (4, 14), (5, 13), (6, 12), (2, 13), (3, 12), (5, 11),
+                  (8, 15), (8, 14), (8, 13), (8, 12), (8, 11), (8, 10), (7, 9), (9, 9),
+                  (13, 15), (12, 14), (11, 13), (10, 12), (13, 13), (12, 12), (11, 11)]
+        for (x, y) in fronds:
+            put(x, y, "J")
+        for (x, y) in ((4, 13), (8, 12), (12, 13), (7, 11), (9, 11)):
+            put(x, y, "j")
     return img
 
 
 def hills():
-    w, h = 128, 64
+    """Far rainforest layer, 128x88: tall trunks under a rolling canopy, bushes at the bottom."""
+    w, h = 128, 88
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    put = lambda x, y, k: img.putpixel((x % w, y), PAL[k] + (255,)) if 0 <= y < h else None
+    for tx, tw in ((10, 5), (37, 4), (60, 6), (88, 4), (110, 5)):        # trunks
+        for y in range(18, h):
+            for x in range(tx, tx + tw):
+                put(x, y, "q" if x == tx else "V")
+    for x in range(w):                                                    # canopy band
+        t = x / w * 2 * math.pi
+        bottom = 26 + 6 * math.sin(t * 3 + 0.5) + 3 * math.sin(t * 7)
+        top = 4 + 4 * math.sin(t * 2 + 1.0) + 2 * math.sin(t * 5)
+        for y in range(int(top), int(bottom)):
+            k = "v"
+            if y > bottom - 4 or ((x * 3 + y * 5) % 23 == 0):
+                k = "V"
+            put(x, y, k)
+    for x in range(w):                                                    # undergrowth
+        t = x / w * 2 * math.pi
+        top = 66 - 6 * math.sin(t * 4 + 2.0) - 3 * math.sin(t * 9)
+        for y in range(int(top), h):
+            put(x, y, "V" if (x + y) % 11 else "q")
+        put(x, int(top), "q")
+    return img
+
+
+def canopy_top():
+    """Near leaves and vines hanging from the top of the screen, 128x40 (parallax layer)."""
+    w, h = 128, 40
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    put = lambda x, y, k: img.putpixel((x % w, y), PAL[k] + (255,)) if 0 <= y < h else None
     for x in range(w):
         t = x / w * 2 * math.pi
-        top = 30 - 12 * math.sin(t) - 6 * math.sin(2 * t + 1.0) - 3 * math.sin(4 * t + 2.0)
-        for y in range(int(top), h):
-            k = "h"
-            if y > top + 4 and x % 8 == 3 and y % 6 == 0:
-                k = "H"
-            img.putpixel((x, y), PAL[k] + (255,))
-        img.putpixel((x, int(top)), PAL["H"] + (255,))
+        depth = int(7 + 3 * math.sin(t * 4) + 2 * math.sin(t * 11 + 1))
+        for y in range(depth):
+            put(x, y, "J" if y < depth - 1 else "K")
+        if x % 6 == 2:
+            put(x, depth - 2, "j")
+    for vx, length in ((8, 30), (29, 18), (47, 36), (70, 24), (93, 33), (117, 20)):   # vines
+        for y in range(6, length):
+            put(vx + (1 if (y // 6) % 2 else 0), y, "J")
+            if y % 5 == 0:
+                put(vx + 2, y, "j"); put(vx - 1, y + 1, "j")
+        put(vx, length, "j"); put(vx + 1, length + 1, "j")
     return img
 
 
@@ -1002,7 +1054,7 @@ def main():
     save(water(), "water.png")
     save(sheet([tile(t) for t in TILE_ORDER], 16, 16), "tiles.png")
     save(hills(), "hills.png")
-    save(cloud(), "cloud.png")
+    save(canopy_top(), "canopy_top.png")
     save(star(), "star.png")
     save(font(), "font.png")
     save(sheet([button(b) for b in BUTTON_ORDER], 24, 24), "buttons.png")
