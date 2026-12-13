@@ -862,6 +862,43 @@ def button(kind):
     return img
 
 
+def pals_icon():
+    """48x48 app/home-screen icon: Tigey and Ellie side by side as pals, with a heart."""
+    icon = Image.new("RGBA", (48, 48), (168, 216, 248, 255))
+    d = icon.load()
+    for x in range(48):
+        top = 33 + (1 if (x % 6) in (2, 3) else 0)
+        for y in range(top, 48):
+            d[x, y] = PAL["g"] + (255,) if y < top + 3 else PAL["b"] + (255,)
+        d[x, top + 3] = PAL["d"] + (255,)
+    for (cx, cy, r) in ((9, 8, 3.5), (14, 7, 4.2), (19, 8, 3.5)):     # little cloud
+        for y in range(48):
+            for x in range(48):
+                if ((x - cx) / r) ** 2 + ((y - cy) / (r * 0.75)) ** 2 <= 1:
+                    d[x, y] = PAL["W"] + (255,)
+    t = tigey("idle0")
+    e = ellie("idle0").transpose(Image.FLIP_LEFT_RIGHT)
+    icon.paste(t, (-1, 9), t)
+    icon.paste(e, (19, 9), e)
+    heart = [".##.##.", "#######", "#######", ".#####.", "..###..", "...#..."]
+    for y, row in enumerate(heart):
+        for x, ch in enumerate(row):
+            if ch == "#":
+                d[21 + x, 6 + y] = PAL["R"] + (255,)
+    for y, row in enumerate(heart):
+        for x, ch in enumerate(row):
+            if ch == "#":
+                for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                    inside = 0 <= ny < len(heart) and 0 <= nx < len(row) and heart[ny][nx] == "#"
+                    if not inside:
+                        d[21 + nx, 6 + ny] = PAL["K"] + (255,)
+    d[22, 7] = PAL["W"] + (255,)
+    border = PAL["K"] + (255,)
+    for i in range(48):
+        d[i, 0] = d[i, 47] = d[0, i] = d[47, i] = border
+    return icon
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     save(sheet([tigey(p) for p in TIGEY_FRAMES], TIGEY_FW, TIGEY_FH), "tigey.png")
@@ -884,11 +921,7 @@ def main():
     save(star(), "star.png")
     save(font(), "font.png")
     save(sheet([button(b) for b in BUTTON_ORDER], 24, 24), "buttons.png")
-    icon = Image.new("RGBA", (24, 24), PAL["K"] + (255,))
-    icon.paste(Image.new("RGBA", (22, 22), (168, 216, 248, 255)), (1, 1))
-    t = tigey("idle0").crop((2, 4, 26, 28))
-    icon.paste(t, (0, 0), t)
-    save(icon.resize((96, 96), Image.NEAREST), "icon.png")
+    save(pals_icon().resize((192, 192), Image.NEAREST), "icon.png")
     print("art written to", OUT)
 
 
