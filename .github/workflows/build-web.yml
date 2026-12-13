@@ -1,0 +1,83 @@
+name: Build web playtest
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.3"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Static audit
+        run: python3 tools/audit.py
+
+      - name: Install Godot + web export templates
+        run: |
+          set -euo pipefail
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          curl -sSLf -o godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip
+          sudo mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" /usr/local/bin/godot
+          curl -sSLf -o templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          tdir="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$tdir"
+          unzip -q templates.tpz 'templates/web_*' 'templates/version.txt' -d tpl
+          mv tpl/templates/* "$tdir/"
+          rm -rf godot.zip templates.tpz tpl
+
+      - name: Import assets
+        run: godot --headless --import 2>&1 | tee import.log
+
+      - name: Automated playtest (rock breaks, bunny defeated, boulder cleared)
+        run: |
+          set -o pipefail
+          timeout 120 godot --headless -- --autotest 2>&1 | tee autotest.log
+          if grep -E "SCRIPT ERROR|Parse Error|ERROR:" autotest.log; then
+            echo "::error::Godot reported errors during the automated playtest (see lines above)"
+            exit 1
+          fi
+          grep -q "AUTOTEST PASS" autotest.log
+
+      - name: Export web build
+        run: |
+          set -o pipefail
+          mkdir -p build/web
+          godot --headless --export-release "Web" build/web/index.html 2>&1 | tee export.log
+          test -f build/web/index.wasm || { echo "::error::Web export produced no index.wasm (see export.log above)"; exit 1; }
+
+      - name: Upload playable build (download from the run page)
+        uses: actions/upload-artifact@v4
+        with:
+          name: tigeys-adventure-web
+          path: build/web
+
+      - name: Package for GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Publish playtest page
+        id: deploy
+        uses: actions/deploy-pages@v4
