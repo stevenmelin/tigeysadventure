@@ -1,0 +1,341 @@
+extends CharacterBody2D
+## The hero party, Donkey Kong Country style: 1 Short-Range buddy (Tigey, Tangle, or Dozey) +
+## 1 Long-Range buddy (Ellie or Pan). party[0] is the leader; party[1] is the follower.
+## Short-range punches (smashes rocks/boulders & clears Vine Walls).
+## Long-range spits water/projectiles, lifts small rocks to throw, and extinguishes Fire Walls.
+
+const TEXTURES := {
+	"tigey": preload("res://assets/tigey.png"),
+	"tangle": preload("res://assets/tangle.png"),
+	"dozey": preload("res://assets/dozey.png"),
+	"ellie": preload("res://assets/ellie.png"),
+	"pan": preload("res://assets/pan.png"),
+}
+const SHORT_RANGE := ["tigey", "tangle", "dozey"]
+const LONG_RANGE := ["ellie", "pan"]
+
+# Frame indices - all character sheets share this layout. MUST match TIGEY_FRAMES / ELLIE_FRAMES in tools/make_art.py
+const FRAME_COUNT := 12
+const F_IDLE := [0, 1]
+const F_WALK := [2, 3, 4, 5]
+const F_JUMP := 6
+const F_FALL := 7
+const F_ATTACK := [8, 9, 10]
+const F_HURT := 11
+
+const WALK_SPEED := 66.0
+const ACCEL := 700.0
+const AIR_ACCEL := 520.0
+const FRICTION := 900.0
+const GRAVITY := 720.0
+const JUMP_VELOCITY := -255.0
+const JUMP_CUT := 0.45
+const MAX_FALL := 260.0
+const COYOTE := 0.08
+const JUMP_BUFFER := 0.12
+const ATTACK_TIME := 0.30
+const ATTACK_ACTIVE_FROM := 0.07
+const ATTACK_ACTIVE_TO := 0.19
+const PUNCH_LUNGE := 45.0
+const HURT_TIME := 0.3
+const INVULN_TIME := 1.5
+
+var main: Node
+var party: Array = ["tigey", "ellie"]
+var facing := 1
+var dead := false
+var controls_locked := false
+var last_safe := Vector2.ZERO
+var carrying: Node = null
+var history: Array = []
+var member_hp := {"tigey": 1, "tangle": 1, "dozey": 1, "ellie": 1, "pan": 1}
+var max_hp := 1
+
+var _coyote := 0.0
+var _jump_buffer := 0.0
+var _jump_held := false
+var _attack_t := -1.0
+var _attack_done := false
+var _lunged := false
+var _hurt_t := 0.0
+var _invuln_t := 0.0
+var _anim_t := 0.0
+var _sprite: Sprite2D
+var _shield_fx: Node2D
+
+
+func _ready() -> void:
+	collision_layer = 2
+	collision_mask = 1
+	floor_snap_length = 4.0
+	var shape := RectangleShape2D.new()
+	shape.size = Vector2(10, 15)
+	var cs := CollisionShape2D.new()
+	cs.shape = shape
+	cs.position = Vector2(0, -7.5)
+	add_child(cs)
+	_sprite = Sprite2D.new()
+	_sprite.hframes = FRAME_COUNT
+	_sprite.position = Vector2(0, -14)
+	add_child(_sprite)
+	_refresh_texture()
+	last_safe = position
+	_shield_fx = Node2D.new()
+	_shield_fx.draw.connect(_draw_shield)
+	add_child(_shield_fx)
+
+
+func refresh_upgrades() -> void:
+	var new_max := 2 if main.has_upgrade("shield") else 1
+	if new_max != max_hp:
+		max_hp = new_max
+		for m in member_hp:
+			member_hp[m] = max_hp
+	_shield_fx.queue_redraw()
+
+
+func _draw_shield() -> void:
+	if member_hp.get(leader(), 1) > 1:
+		_shield_fx.draw_arc(Vector2(0, -12), 13.0, 0.0, TAU, 20, Color(0.55, 0.8, 1.0, 0.75), 1.0)
+
+
+func leader() -> String:
+	return party[0]
+
+
+func follower() -> String:
+	return party[1] if party.size() > 1 else ""
+
+
+func is_short_range(who: String) -> bool:
+	return who in SHORT_RANGE
+
+
+func is_long_range(who: String) -> bool:
+	return who in LONG_RANGE
+
+
+func is_attacking() -> bool:
+	return _attack_t >= 0.0
+
+
+func body_rect() -> Rect2:
+	return Rect2(position + Vector2(-5, -15), Vector2(10, 15))
+
+
+func punch_rect() -> Rect2:
+	var x := 3.0 if facing > 0 else -19.0
+	return Rect2(position + Vector2(x, -15), Vector2(16, 11))
+
+
+func _refresh_texture() -> void:
+	if _sprite:
+		_sprite.texture = TEXTURES[leader()]
+
+
+func _physics_process(delta: float) -> void:
+	var can_act := not controls_locked and _hurt_t <= 0.0 and not dead
+	var input_x := Input.get_axis("move_left", "move_right") if can_act else 0.0
+
+	_coyote = COYOTE if is_on_floor() else _coyote - delta
+	if can_act and Input.is_action_just_pressed("jump"):
+		_jump_buffer = JUMP_BUFFER
+	else:
+		_jump_buffer -= delta
+
+	velocity.y = minf(velocity.y + GRAVITY * delta, MAX_FALL)
+
+	if _hurt_t > 0.0:
+		_hurt_t -= delta
+		velocity.x = move_toward(velocity.x, 0.0, 250.0 * delta)
+	else:
+		if can_act and Input.is_action_just_pressed("attack") and not is_attacking():
+			_on_attack_pressed()
+		if can_act and Input.is_action_just_pressed("swap"):
+			_try_swap()
+
+		var planted := is_attacking() and is_on_floor()
+		var target := 0.0 if planted else input_x * WALK_SPEED
+		var accel := ACCEL if is_on_floor() else AIR_ACCEL
+		if input_x == 0.0 or planted:
+			accel = FRICTION if is_on_floor() else AIR_ACCEL * 0.5
+		velocity.x = move_toward(velocity.x, target, accel * delta)
+		if input_x != 0.0 and not is_attacking():
+			facing = 1 if input_x > 0.0 else -1
+
+		if _jump_buffer > 0.0 and _coyote > 0.0:
+			velocity.y = JUMP_VELOCITY
+			_jump_buffer = 0.0
+			_coyote = 0.0
+			_jump_held = true
+			main.play_sfx("jump")
+		if _jump_held and (not Input.is_action_pressed("jump") or not can_act):
+			_jump_held = false
+			if velocity.y < 0.0:
+				velocity.y *= JUMP_CUT
+		if velocity.y >= 0.0:
+			_jump_held = false
+
+	if is_attacking():
+		_update_attack(delta)
+
+	move_and_slide()
+
+	history.append(position)
+	if history.size() > 40:
+		history.pop_front()
+	if is_on_floor() and main.is_safe_ground(position):
+		last_safe = position
+	if position.y > main.VIEW.y + 32.0 and not dead:
+		main.on_player_fell()
+
+	if _invuln_t > 0.0:
+		_invuln_t -= delta
+		_sprite.visible = int(_invuln_t * 20.0) % 2 == 0
+	else:
+		_sprite.visible = true
+	_animate(delta)
+
+
+func _on_attack_pressed() -> void:
+	if carrying:
+		carrying.throw(facing)
+		carrying = null
+		main.play_sfx("throw")
+		return
+	if is_on_floor():
+		var c: Node = main.crate_touching(body_rect())
+		if c == null and is_long_range(leader()):
+			var rk: Node = main.rock_touching(body_rect())
+			if rk:
+				c = main.lift_rock(rk)
+		if c:
+			carrying = c
+			c.pick_up(self)
+			main.play_sfx("pick_up")
+			return
+	_attack_t = 0.0
+	_attack_done = false
+	_lunged = false
+	main.play_sfx("punch" if is_short_range(leader()) else "spit")
+
+
+func _update_attack(delta: float) -> void:
+	_attack_t += delta
+	if is_short_range(leader()):
+		if _attack_t >= ATTACK_ACTIVE_FROM and not _lunged:
+			_lunged = true
+			if is_on_floor():
+				velocity.x = facing * PUNCH_LUNGE
+		if _attack_t >= ATTACK_ACTIVE_FROM and _attack_t <= ATTACK_ACTIVE_TO and not _attack_done:
+			if main.resolve_punch(punch_rect(), facing):
+				_attack_done = true
+	else:
+		if _attack_t >= ATTACK_ACTIVE_FROM and not _attack_done:
+			_attack_done = true
+			main.spawn_water(position + Vector2(facing * 12, -13), facing)
+	if _attack_t >= ATTACK_TIME:
+		_attack_t = -1.0
+
+
+func _try_swap() -> void:
+	if party.size() < 2 or carrying or is_attacking():
+		return
+	party.reverse()
+	_refresh_texture()
+	_shield_fx.queue_redraw()
+	main.on_swapped()
+
+
+func make_leader(member: String) -> void:
+	if not party.has(member):
+		party.append(member)
+		member_hp[member] = max_hp
+	while party[0] != member:
+		party.push_back(party.pop_front())
+	_refresh_texture()
+	_shield_fx.queue_redraw()
+
+
+func join(member: String) -> void:
+	if party.has(member):
+		push_error("join(): %s is already in the party" % member)
+		return
+	party.append(member)
+	member_hp[member] = max_hp
+
+
+func take_hit(from_x: float) -> void:
+	if _invuln_t > 0.0 or dead or controls_locked or main.test_invuln:
+		return
+	var dir := 1 if position.x >= from_x else -1
+	_drop_carried()
+	_attack_t = -1.0
+	if member_hp.get(leader(), 1) > 1:
+		member_hp[leader()] -= 1
+		_shield_fx.queue_redraw()
+		main.spawn_fx("spark", position + Vector2(0, -12))
+		_hurt_t = HURT_TIME
+		_invuln_t = INVULN_TIME
+		velocity = Vector2(dir * 90.0, -140.0)
+		main.play_sfx("clink")
+		return
+	if party.size() > 1:
+		var lost: String = party.pop_front()
+		_refresh_texture()
+		_shield_fx.queue_redraw()
+		main.on_buddy_lost(lost, position, dir)
+		_hurt_t = HURT_TIME
+		_invuln_t = INVULN_TIME
+		facing = -dir
+		velocity = Vector2(dir * 90.0, -140.0)
+		main.play_sfx("hurt")
+	else:
+		dead = true
+		_hurt_t = 99.0
+		velocity = Vector2(dir * 60.0, -200.0)
+		main.play_sfx("hurt")
+		main.on_player_died()
+
+
+func fell_in_pit() -> void:
+	_drop_carried()
+	if party.size() > 1:
+		var lost: String = party.pop_front()
+		_refresh_texture()
+		main.on_buddy_lost(lost, position + Vector2(0, -40), 1)
+		position = last_safe
+		velocity = Vector2.ZERO
+		history.clear()
+		_invuln_t = INVULN_TIME
+	else:
+		dead = true
+		main.on_player_died()
+
+
+func _drop_carried() -> void:
+	if carrying:
+		carrying.drop()
+		carrying = null
+
+
+func _animate(delta: float) -> void:
+	_anim_t += delta
+	var f: int
+	if _hurt_t > 0.0 or dead:
+		f = F_HURT
+	elif is_attacking():
+		if _attack_t < ATTACK_ACTIVE_FROM:
+			f = F_ATTACK[0]
+		elif _attack_t <= ATTACK_ACTIVE_TO:
+			f = F_ATTACK[1]
+		else:
+			f = F_ATTACK[2]
+	elif not is_on_floor():
+		f = F_JUMP if velocity.y < 0.0 else F_FALL
+	elif absf(velocity.x) > 6.0:
+		f = F_WALK[int(_anim_t * 10.0) % F_WALK.size()]
+	else:
+		f = F_IDLE[int(_anim_t * 1.6) % F_IDLE.size()]
+	_sprite.frame = f
+	_sprite.flip_h = facing < 0
