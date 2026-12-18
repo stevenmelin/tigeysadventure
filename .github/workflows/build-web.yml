@@ -14,12 +14,18 @@ concurrency:
 
 env:
   GODOT_VERSION: "4.3"
+  BUILD_VERSION: "1.1"
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Generate pixel art
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 tools/make_art.py
 
       - name: Static audit
         run: python3 tools/audit.py
@@ -59,7 +65,7 @@ jobs:
           test -f build/web/index.wasm || { echo "::error::Web export produced no index.wasm (see export.log above)"; exit 1; }
           cp web/*.js build/web/
           grep -q 'src="ios_audio.js"' build/web/index.html || { echo "::error::index.html does not load ios_audio.js (check head_include in export_presets.cfg)"; exit 1; }
-          bash tools/stamp_web_build.sh build/web "${GITHUB_SHA::7}"
+          bash tools/stamp_web_build.sh build/web "${BUILD_VERSION}-${GITHUB_SHA::7}"
 
       # Publishes to the gh-pages branch (no artifact storage used).
       # GitHub Pages must be set to "Deploy from a branch: gh-pages" (see README).
@@ -70,7 +76,7 @@ jobs:
           publish_dir: build/web
           publish_branch: gh-pages
           force_orphan: true
-          commit_message: "Playtest build ${{ github.sha }}"
+          commit_message: "Playtest build ${BUILD_VERSION} (${{ github.sha }})"
 
       # Optional: also push to an itch.io page (can be password-protected).
       # Turns on when repo secret BUTLER_API_KEY and repo variable ITCH_GAME (e.g. yourname/tigeys-adventure) exist.
@@ -83,4 +89,4 @@ jobs:
           test -n "$BUTLER_API_KEY" || { echo "::error::ITCH_GAME is set but secret BUTLER_API_KEY is missing"; exit 1; }
           curl -sSLf -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
           unzip -q butler.zip -d butler && chmod +x butler/butler
-          ./butler/butler push build/web "${{ vars.ITCH_GAME }}:web" --userversion "${GITHUB_SHA::7}"
+          ./butler/butler push build/web "${{ vars.ITCH_GAME }}:web" --userversion "${BUILD_VERSION}-${GITHUB_SHA::7}"
