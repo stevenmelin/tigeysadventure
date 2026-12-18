@@ -1,8 +1,7 @@
 extends CharacterBody2D
 ## The hero party, Donkey Kong Country style: 1 Short-Range buddy (Tigey, Tangle, or Dozey) +
 ## 1 Long-Range buddy (Ellie or Pan). party[0] is the leader; party[1] is the follower.
-## Short-range punches (smashes rocks/boulders & clears Vine Walls).
-## Long-range spits water/projectiles, lifts small rocks to throw, and extinguishes Fire Walls.
+## Each character has unique movement/combat stats.
 
 const TEXTURES := {
 	"tigey": preload("res://assets/tigey.png"),
@@ -13,6 +12,20 @@ const TEXTURES := {
 }
 const SHORT_RANGE := ["tigey", "tangle", "dozey"]
 const LONG_RANGE := ["ellie", "pan"]
+
+# Unique stats per character:
+# - Tigey: balanced all-rounder
+# - Tangle: agile jumper (faster walk, higher jump)
+# - Dozey: heavy hitter (slower walk, +1 bonus punch damage)
+# - Ellie: classic water spit (balanced)
+# - Pan: nimble quick-shot panda (faster walk, higher jump, faster projectile)
+const CHAR_STATS := {
+	"tigey": {"speed": 66.0, "jump": -255.0, "bonus_dmg": 0, "proj_speed": 1.0},
+	"tangle": {"speed": 78.0, "jump": -278.0, "bonus_dmg": 0, "proj_speed": 1.0},
+	"dozey": {"speed": 58.0, "jump": -248.0, "bonus_dmg": 1, "proj_speed": 1.0},
+	"ellie": {"speed": 66.0, "jump": -255.0, "bonus_dmg": 0, "proj_speed": 1.0},
+	"pan": {"speed": 72.0, "jump": -268.0, "bonus_dmg": 0, "proj_speed": 1.35},
+}
 
 # Frame indices - all character sheets share this layout. MUST match TIGEY_FRAMES / ELLIE_FRAMES in tools/make_art.py
 const FRAME_COUNT := 12
@@ -85,6 +98,11 @@ func _ready() -> void:
 	add_child(_shield_fx)
 
 
+func leader_stat(key: String, fallback: float) -> float:
+	var st: Dictionary = CHAR_STATS.get(leader(), {})
+	return float(st.get(key, fallback))
+
+
 func refresh_upgrades() -> void:
 	var new_max := 2 if main.has_upgrade("shield") else 1
 	if new_max != max_hp:
@@ -155,7 +173,8 @@ func _physics_process(delta: float) -> void:
 			_try_swap()
 
 		var planted := is_attacking() and is_on_floor()
-		var target := 0.0 if planted else input_x * WALK_SPEED
+		var spd := leader_stat("speed", WALK_SPEED)
+		var target := 0.0 if planted else input_x * spd
 		var accel := ACCEL if is_on_floor() else AIR_ACCEL
 		if input_x == 0.0 or planted:
 			accel = FRICTION if is_on_floor() else AIR_ACCEL * 0.5
@@ -164,7 +183,7 @@ func _physics_process(delta: float) -> void:
 			facing = 1 if input_x > 0.0 else -1
 
 		if _jump_buffer > 0.0 and _coyote > 0.0:
-			velocity.y = JUMP_VELOCITY
+			velocity.y = leader_stat("jump", JUMP_VELOCITY)
 			_jump_buffer = 0.0
 			_coyote = 0.0
 			_jump_held = true
@@ -186,7 +205,7 @@ func _physics_process(delta: float) -> void:
 		history.pop_front()
 	if is_on_floor() and main.is_safe_ground(position):
 		last_safe = position
-	if position.y > main.VIEW.y + 32.0 and not dead:
+	if position.y > main.level_h + 32.0 and not dead:
 		main.on_player_fell()
 
 	if _invuln_t > 0.0:

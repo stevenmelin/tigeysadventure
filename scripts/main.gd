@@ -250,6 +250,7 @@ var overlay: Node2D
 var _web_visibility_cb = null
 var _music_extra_db := 0.0
 var _toggle_cooldown := 0.0
+var _overlay_close_cooldown := 0.0
 var _build_label_t := 0.0
 
 
@@ -698,7 +699,7 @@ func _hit_enemies(rect: Rect2, dir: int, dmg := 1) -> bool:
 
 
 func resolve_punch(rect: Rect2, dir: int) -> bool:
-	var dmg := 2 if has_upgrade("flame") else 1
+	var dmg := (2 if has_upgrade("flame") else 1) + int(hero.leader_stat("bonus_dmg", 0.0))
 	if has_upgrade("flame"):
 		spawn_fx("flame", rect.get_center())
 	var landed := _hit_enemies(rect, dir, dmg)
@@ -848,6 +849,7 @@ func open_shop() -> void:
 
 
 func on_overlay_closed() -> void:
+	_overlay_close_cooldown = 0.28
 	_hud.queue_redraw()
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("window.tigeyUnlockAudio && window.tigeyUnlockAudio()", true)
@@ -891,7 +893,7 @@ func _input(event: InputEvent) -> void:
 		pressed_at = event.position
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		pressed_at = event.position
-	if pressed_at != null and overlay.is_open():
+	if pressed_at != null and (overlay.is_open() or _overlay_close_cooldown > 0.0):
 		return
 	if pressed_at != null and PAUSE_RECT.has_point(pressed_at):
 		open_pause_menu()
@@ -1165,6 +1167,7 @@ func _start_at_boss() -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	_toggle_cooldown = maxf(_toggle_cooldown - delta, 0.0)
+	_overlay_close_cooldown = maxf(_overlay_close_cooldown - delta, 0.0)
 	if _build_label_t > 0.0:
 		_build_label_t -= delta
 		if _build_label_t <= 0.0:

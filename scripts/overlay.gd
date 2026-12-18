@@ -19,7 +19,7 @@ const ITEMS := [
 ]
 const CARD_Y := [22, 56, 90]
 const CARD_H := 30
-const CLOSE_RECT := Rect2(144, 2, 14, 12)
+const CLOSE_RECT := Rect2(126, 125, 28, 14)
 const MENU := ["RESUME", "WORLD MAP", "BONE SHOP", "SOUND", "RESTART LEVEL"]
 const MENU_Y := 32
 const MENU_H := 16
@@ -385,8 +385,9 @@ func _draw() -> void:
 	PixelFont.draw_text(self, "BONE SHOP", Vector2(8, 7), yellow)
 	draw_texture(BONE_TEX, Vector2(92, 3))
 	PixelFont.draw_text(self, "X%d" % main.bones, Vector2(107, 7))
-	PixelFont.draw_text(self, "X", Vector2(149, 5), Color(1, 0.45, 0.45))
+	draw_rect(CLOSE_RECT, Color(0.35, 0.16, 0.22))
 	draw_rect(CLOSE_RECT, Color(1, 0.45, 0.45), false)
+	PixelFont.draw_centered(self, "DONE", 140, 129, Color(1, 0.65, 0.65))
 	for i in ITEMS.size():
 		var it: Dictionary = ITEMS[i]
 		var y: float = CARD_Y[i]
@@ -403,4 +404,4 @@ func _draw() -> void:
 			draw_texture(BONE_TEX, Vector2(119, y + 1))
 			PixelFont.draw_text(self, "%d" % it.cost, Vector2(135, y + 5), yellow)
 	var hint := "TAP TWICE TO BUY" if DisplayServer.is_touchscreen_available() or main._force_touch() else "LEFT/RIGHT  A BUY  B CLOSE"
-	PixelFont.draw_centered(self, _msg if _msg != "" else hint, 80, 128, yellow if _msg != "" else dim)
+	PixelFont.draw_text(self, _msg if _msg != "" else hint, Vector2(8, 129), yellow if _msg != "" else dim)
