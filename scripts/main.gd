@@ -1,7 +1,7 @@
 extends Node2D
-## Tigey's Adventure - level 1. Builds the level from LEVEL text, spawns the hero party (Tigey + Ellie),
-## bunnies, rocks, buddy crates and the Big Teddy boss arena where Jessica is held hostage.
-## Also runs camera, parallax, HUD (bone counter), touch controls and the portrait "Game Boy" layout.
+## Tigey's Adventure - level 1. Builds the level from LEVEL text, spawns the hero party
+## (1 Short-Range + 1 Long-Range chosen at Character Select), bunnies, rocks, buddy crates,
+## journal hazards (Spikes ^, Fire Wall F, Vine Wall V), and the Big Teddy boss arena.
 
 const PixelFont := preload("res://scripts/pixel_font.gd")
 const HeroScript := preload("res://scripts/player.gd")
@@ -13,13 +13,12 @@ const FxScript := preload("res://scripts/fx.gd")
 const OverlayScript := preload("res://scripts/overlay.gd")
 const TILES_TEX := preload("res://assets/tiles.png")
 const HILLS_TEX := preload("res://assets/hills.png")
-const CANOPY_TEX := preload("res://assets/canopy_top.png")   # hanging leaves + vines (near parallax)
+const CANOPY_TEX := preload("res://assets/canopy_top.png")
 const BONE_TEX := preload("res://assets/bone.png")
 const BUTTONS_TEX := preload("res://assets/buttons.png")
 const JESSICA_TEX := preload("res://assets/jessica.png")
 const CAGE_TEX := preload("res://assets/cage.png")
 
-# Audio - Steven's own SFX (Pixel SFX Complete Collection) and music (SAGA series). See audio/SOURCES_*.txt
 const SFX := {
 	"jump": preload("res://audio/sfx/jump.ogg"),
 	"punch": preload("res://audio/sfx/punch.ogg"),
@@ -44,9 +43,8 @@ const SFX := {
 const MUSIC_LEVEL := preload("res://audio/music/level1_sunny_platforming.ogg")
 const MUSIC_BOSS := preload("res://audio/music/boss_the_big_baddie.ogg")
 const MUSIC_VICTORY := preload("res://audio/music/victory_retro.ogg")
-const MUSIC_DB := -7.0     # music sits under the SFX
-const DUCK_DB := -14.0     # music dips this much while a voice plays
-# Voices recorded by Steven and his kids (pitch-shifted per character). See audio/SOURCES_voice.txt
+const MUSIC_DB := -7.0
+const DUCK_DB := -14.0
 const VOICES := {
 	"tigey_intro": preload("res://audio/voice/tigey_intro.ogg"),
 	"ellie_intro": preload("res://audio/voice/ellie_intro.ogg"),
@@ -54,39 +52,41 @@ const VOICES := {
 	"oh_jessica": preload("res://audio/voice/oh_jessica_song.ogg"),
 }
 const SPEAKER_TEX := preload("res://assets/speaker.png")
-const SPEAKER_FRAME_COUNT := 2   # on, off - MUST match SPEAKER_FRAMES in tools/make_art.py
-const SPEAKER_RECT := Rect2(140, 1, 18, 16)   # tap area, top-right of the game picture
+const SPEAKER_FRAME_COUNT := 2
+const SPEAKER_RECT := Rect2(140, 1, 18, 16)
 const PAUSE_TEX := preload("res://assets/pause.png")
-const PAUSE_RECT := Rect2(120, 1, 19, 16)     # II button, left of the speaker
+const PAUSE_RECT := Rect2(120, 1, 19, 16)
 const SETTINGS_PATH := "user://settings.cfg"
-const SHOP_RECT := Rect2(0, 0, 38, 15)   # tap the bone counter to open the shop
+const SHOP_RECT := Rect2(0, 0, 38, 15)
 const UPGRADE_IDS := ["zap", "flame", "shield"]
 const SFX_VOICES := 8
 
 const TILE := 16
-const VIEW := Vector2(160, 144)       # the game picture; portrait adds a control panel below it
+const VIEW := Vector2(160, 144)
 
 # Tile indices in assets/tiles.png - MUST match TILE_ORDER in tools/make_art.py
-const TILE_COUNT := 5
+const TILE_COUNT := 8
 const T_GRASS := 0
 const T_DIRT := 1
 const T_BLOCK := 2
 const T_FLOWER := 3
 const T_TUFT := 4
-# Button order in assets/buttons.png - MUST match BUTTON_ORDER in tools/make_art.py
+const T_SPIKES := 5
+const T_FIREWALL := 6
+const T_VINEWALL := 7
+
 const BUTTON_ACTIONS := ["move_left", "move_right", "jump", "attack", "swap"]
-# Jessica frames - MUST match JESSICA_FRAMES in tools/make_art.py
 const JESSICA_FRAME_COUNT := 4
 const J_SAD := [0, 1]
 const J_HAPPY := [2, 3]
 
 # Level legend:
 #  .  empty     #  ground        =  stone block
-#  P  hero      b  bunny         r  small rock (1 punch)   B  boulder (3 punches, 2x2, this cell = bottom-left)
+#  P  hero      b  bunny         r  small rock (1 punch)   B  boulder (3 punches, 2x2)
 #  c  buddy crate                o  barrel (throwable, rolls)
-#  T  Big Teddy (boss)           J  Jessica's cage (2x2, this cell = bottom-left)
+#  T  Big Teddy (boss)           J  Jessica's cage (2x2)
 #  f  flower    t  grass tuft
-# Columns from ARENA_COL to the end are the boss arena (camera locks once you walk in).
+#  ^  spikes    F  fire wall (water clears)   V  vine wall (punch clears)
 const ARENA_COL := 66
 const LEVEL := [
 	"................................................................................",
@@ -111,10 +111,11 @@ const INPUT_KEYS := {
 	"pause": [KEY_ESCAPE, KEY_TAB],
 }
 
-## Survives scene reloads: once you reach Big Teddy, dying restarts at the start of the boss fight.
 static var boss_checkpoint := false
-## The Tigey + Ellie intro voices play once per visit, not after every death.
 static var intro_played := false
+static var selected_short := "tigey"
+static var selected_long := "ellie"
+static var char_selected := false
 
 var hero: CharacterBody2D
 var bunnies: Array = []
@@ -129,6 +130,9 @@ var jessica_free := false
 
 var _cells := {}
 var _tiles: Array = []
+var _spikes: Array = []
+var _fire_walls := {}
+var _vine_walls := {}
 var _camera: Camera2D
 var _world_draw: Node2D
 var _bg_far: Node2D
@@ -157,13 +161,13 @@ var _voices: Array = []
 var _next_voice := 0
 var sound_on := true
 var build_id := ""
-var upgrades := {}          # id -> true; saved with bones in SETTINGS_PATH
+var upgrades := {}
 var overlay: Node2D
 var _web_visibility_cb = null
 var _voice: AudioStreamPlayer
 var _music_extra_db := 0.0
 var _intro_pending := false
-var _intro_armed := false        # a first input has happened (web: audio may still be waking up)
+var _intro_armed := false
 var _intro_wait := 0.0
 var _song_started := false
 var _toggle_cooldown := 0.0
@@ -189,27 +193,45 @@ func _ready() -> void:
 	get_tree().root.size_changed.connect(_apply_layout)
 	_apply_layout()
 	var touch := DisplayServer.is_touchscreen_available() or _force_touch()
+	var is_autotest := "--autotest" in OS.get_cmdline_user_args()
+	if not boss_checkpoint and not char_selected and not is_autotest:
+		overlay.open("select")
 	if not boss_checkpoint and not intro_played:
 		intro_played = true
 		_intro_pending = true
 		if not OS.has_feature("web"):
-			get_tree().create_timer(0.8).timeout.connect(_start_intro)   # web waits for the first tap (audio unlock)
+			get_tree().create_timer(0.8).timeout.connect(_start_intro)
 	if not boss_checkpoint:
 		_show_banner("TIGEY'S ADVENTURE", "TAP BONES FOR SHOP" if touch else "Z JUMP X ATTACK C SWAP ESC MENU", 4.0)
 	if build_id != "" and not _panel.visible:
 		_build_label_t = 5.0
-	if "--autotest" in OS.get_cmdline_user_args():
+	if is_autotest:
 		var t: Node = load("res://scripts/autotest.gd").new()
 		t.set("main", self)
 		add_child(t)
 
 
-# ------------------------------------------------------------------ setup
+func apply_character_selection(short_id: String, long_id: String) -> void:
+	if not short_id in HeroScript.SHORT_RANGE:
+		push_error("apply_character_selection: '%s' is not SHORT_RANGE" % short_id)
+		return
+	if not long_id in HeroScript.LONG_RANGE:
+		push_error("apply_character_selection: '%s' is not LONG_RANGE" % long_id)
+		return
+	selected_short = short_id
+	selected_long = long_id
+	char_selected = true
+	if hero:
+		hero.party = [selected_short, selected_long]
+		hero._refresh_texture()
+		hero.refresh_upgrades()
+	play_sfx("buddy_join")
+
 
 func _setup_input() -> void:
 	for action in INPUT_KEYS:
 		if InputMap.has_action(action):
-			continue   # already registered (scene reload)
+			continue
 		InputMap.add_action(action, 0.3)
 		for k in INPUT_KEYS[action]:
 			var e := InputEventKey.new()
@@ -280,6 +302,15 @@ func _parse_level() -> void:
 					_tiles.append([cell, T_FLOWER])
 				"t":
 					_tiles.append([cell, T_TUFT])
+				"^":
+					_tiles.append([cell, T_SPIKES])
+					_spikes.append(Rect2(x * TILE + 2, y * TILE + 8, 12, 8))
+				"F":
+					_fire_walls[cell] = _add_wall(Rect2(x * TILE, y * TILE, TILE, TILE))
+					_tiles.append([cell, T_FIREWALL])
+				"V":
+					_vine_walls[cell] = _add_wall(Rect2(x * TILE, y * TILE, TILE, TILE))
+					_tiles.append([cell, T_VINEWALL])
 				_:
 					push_error("LEVEL: unknown character '%s' at column %d row %d" % [c, x, y])
 
@@ -326,6 +357,7 @@ func _parse_level() -> void:
 
 	hero = HeroScript.new()
 	hero.main = self
+	hero.party = [selected_short, selected_long]
 	hero.position = start
 	hero.z_index = 3
 	add_child(hero)
@@ -376,7 +408,6 @@ func _spawn_crate(pos: Vector2) -> void:
 	_spawn_throwable(pos, "crate")
 
 
-## Crates and barrels both live in `crates` (anything you can pick up and throw).
 func _spawn_throwable(pos: Vector2, kind: String, state := "idle") -> Node2D:
 	var c: Node2D = PickupScript.new()
 	c.kind = kind
@@ -421,7 +452,7 @@ func _build_hud() -> void:
 func _build_touch_controls() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 7
-	layer.process_mode = Node.PROCESS_MODE_ALWAYS   # buttons keep working inside the shop
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(layer)
 	for i in BUTTON_ACTIONS.size():
 		var tex := AtlasTexture.new()
@@ -436,13 +467,10 @@ func _build_touch_controls() -> void:
 		_buttons.append(btn)
 
 
-## "--touch" on the command line shows the on-screen buttons on a desktop (for testing the phone layout).
 func _force_touch() -> bool:
 	return "--touch" in OS.get_cmdline_user_args()
 
 
-## Portrait phone: the game fills the screen width and a Game Boy style control panel sits below it.
-## Landscape / desktop: classic 160x144, buttons drawn over the game on touch screens.
 func _apply_layout() -> void:
 	var win := DisplayServer.window_get_size()
 	if win == _last_window or win.x <= 0 or win.y <= 0:
@@ -477,10 +505,9 @@ func _apply_layout() -> void:
 	_update_camera()
 
 
-# ------------------------------------------------------------------ queries used by actors
-
 func is_solid_at(p: Vector2) -> bool:
-	if _cells.has(Vector2i(floori(p.x / TILE), floori(p.y / TILE))):
+	var cell := Vector2i(floori(p.x / TILE), floori(p.y / TILE))
+	if _cells.has(cell) or _fire_walls.has(cell) or _vine_walls.has(cell):
 		return true
 	for r in rocks:
 		if is_instance_valid(r) and not r.breaking and r.body_rect().has_point(p):
@@ -492,7 +519,6 @@ func is_safe_ground(foot: Vector2) -> bool:
 	return is_solid_at(foot + Vector2(-5, 2)) and is_solid_at(foot + Vector2(5, 2))
 
 
-## A small rock Ellie can lift with her trunk (boulders are too heavy).
 func rock_touching(r: Rect2) -> Node:
 	for rk in rocks:
 		if is_instance_valid(rk) and not rk.boulder and not rk.breaking and r.grow(3).intersects(rk.body_rect()):
@@ -500,7 +526,6 @@ func rock_touching(r: Rect2) -> Node:
 	return null
 
 
-## Turns a small rock into a carried throwable (keeps its hidden bones).
 func lift_rock(rk: Node) -> Node2D:
 	rocks.erase(rk)
 	var c := _spawn_throwable(rk.position, "rock")
@@ -515,6 +540,18 @@ func crate_touching(r: Rect2) -> Node:
 		if is_instance_valid(c) and c.is_throwable_ready() and r.grow(2).intersects(c.body_rect()):
 			return c
 	return null
+
+
+func _clear_wall_tile(dict: Dictionary, cell: Vector2i, tile_type: int, fx_kind: String) -> void:
+	var body: StaticBody2D = dict[cell]
+	dict.erase(cell)
+	if is_instance_valid(body):
+		body.queue_free()
+	for i in range(_tiles.size() - 1, -1, -1):
+		if _tiles[i][0] == cell and _tiles[i][1] == tile_type:
+			_tiles.remove_at(i)
+	spawn_fx(fx_kind, Vector2(cell.x * TILE + 8, cell.y * TILE + 8))
+	_world_draw.queue_redraw()
 
 
 func _hit_enemies(rect: Rect2, dir: int, dmg := 1) -> bool:
@@ -532,7 +569,6 @@ func _hit_enemies(rect: Rect2, dir: int, dmg := 1) -> bool:
 	return landed
 
 
-## Tigey's punch. Flame Punch doubles the damage (and smashes boulders faster).
 func resolve_punch(rect: Rect2, dir: int) -> bool:
 	var dmg := 2 if has_upgrade("flame") else 1
 	if has_upgrade("flame"):
@@ -543,20 +579,28 @@ func resolve_punch(rect: Rect2, dir: int) -> bool:
 			if r.hit(dir, dmg):
 				landed = true
 				spawn_fx("spark", rect.intersection(r.body_rect()).get_center())
+	for cell in _vine_walls.keys():
+		if rect.intersects(Rect2(cell * TILE, Vector2(TILE, TILE))):
+			_clear_wall_tile(_vine_walls, cell, T_VINEWALL, "flame")
+			play_sfx("rock_break")
+			landed = true
 	return landed
 
 
-## Water: hurts enemies, splashes harmlessly on rocks.
 func resolve_water(rect: Rect2, dir: int, dmg := 1) -> bool:
 	if _hit_enemies(rect, dir, dmg):
 		return true
+	for cell in _fire_walls.keys():
+		if rect.intersects(Rect2(cell * TILE, Vector2(TILE, TILE))):
+			_clear_wall_tile(_fire_walls, cell, T_FIREWALL, "splash")
+			play_sfx("clink")
+			return true
 	for r in rocks:
 		if is_instance_valid(r) and not r.breaking and rect.intersects(r.body_rect()):
 			return true
 	return false
 
 
-## A thrown crate smashes into enemies and rocks.
 func crate_hits(rect: Rect2, dir: int) -> bool:
 	var landed := _hit_enemies(rect, dir)
 	for r in rocks.duplicate():
@@ -566,13 +610,11 @@ func crate_hits(rect: Rect2, dir: int) -> bool:
 	return landed
 
 
-# ------------------------------------------------------------------ events
-
 func _build_audio() -> void:
 	_load_progress()
 	AudioServer.set_bus_mute(0, not sound_on)
 	_music = AudioStreamPlayer.new()
-	_music.process_mode = Node.PROCESS_MODE_ALWAYS   # keeps playing in the shop (leaving the app suspends all audio in ios_audio.js)
+	_music.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(_music)
 	_voice = AudioStreamPlayer.new()
 	_voice.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -599,7 +641,6 @@ func _load_progress() -> void:
 			upgrades[id] = true
 
 
-## Bones and shop upgrades are kept between deaths and visits (saved in the browser / user folder).
 func save_progress() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("audio", "sound_on", sound_on)
@@ -611,7 +652,6 @@ func save_progress() -> void:
 		push_error("Could not save %s (error %d)" % [SETTINGS_PATH, err])
 
 
-## Dying (or restarting) wipes this run: bones and shop upgrades go back to zero.
 func wipe_run() -> void:
 	bones = 0
 	upgrades.clear()
@@ -620,9 +660,9 @@ func wipe_run() -> void:
 	_hud.queue_redraw()
 
 
-## Pause menu RESTART: back to the very start of the level, fresh run.
 func restart_level() -> void:
 	boss_checkpoint = false
+	char_selected = false
 	wipe_run()
 	get_tree().paused = false
 	get_tree().reload_current_scene()
@@ -646,7 +686,6 @@ func has_upgrade(id: String) -> bool:
 	return upgrades.has(id)
 
 
-## Called by the shop. Returns "ok", "owned" or "poor".
 func shop_buy(id: String, cost: int) -> String:
 	if not id in UPGRADE_IDS:
 		push_error("shop_buy: unknown upgrade '%s'" % id)
@@ -677,7 +716,6 @@ func on_overlay_closed() -> void:
 		JavaScriptBridge.eval("window.tigeyUnlockAudio && window.tigeyUnlockAudio()", true)
 
 
-## Leaving the web app (home button, app switch, lock screen) freezes the game and its sound.
 func _on_web_visibility(args: Array) -> void:
 	var visible_now: bool = bool(args[0]) if args.size() > 0 else true
 	if not visible_now and not overlay.is_open():
@@ -689,7 +727,6 @@ func _notification(what: int) -> void:
 		overlay.open("pause")
 
 
-## Speaker icon (tap/click) or M key. Also nudges the browser's audio awake (see web/ios_audio.js).
 func toggle_sound() -> void:
 	if _toggle_cooldown > 0.0:
 		return
@@ -753,7 +790,6 @@ func play_music(stream: AudioStreamOggVorbis, loop: bool, extra_db := 0.0) -> vo
 	_music.play()
 
 
-## Plays a character voice with the music ducked underneath. Returns the clip length in seconds.
 func play_voice(voice_name: String, duck := true) -> float:
 	if not VOICES.has(voice_name):
 		push_error("play_voice: no voice called '%s' in main.gd VOICES" % voice_name)
@@ -770,17 +806,15 @@ func play_voice(voice_name: String, duck := true) -> float:
 	return length
 
 
-## Game start: Tigey introduces himself, then Ellie.
 func _start_intro() -> void:
 	if not _intro_pending:
 		return
 	_intro_pending = false
-	print("[voice] intro start")
 	var t1 := play_voice("tigey_intro")
-	_show_banner("TIGEY", "", t1)
+	_show_banner(selected_short.to_upper(), "", t1)
 	get_tree().create_timer(t1 + 0.25).timeout.connect(func():
 		var t2 := play_voice("ellie_intro")
-		_show_banner("ELLIE", "", t2))
+		_show_banner(selected_long.to_upper(), "", t2))
 
 
 func stop_music(fade := 0.6) -> void:
@@ -847,7 +881,7 @@ func on_crate_smashed(c: Node) -> void:
 	spawn_fx("poof", c.position + Vector2(0, -8))
 	play_sfx("crate_break")
 	if c.kind == "crate" and hero.party.size() < 2 and not hero.dead:
-		var missing := "ellie" if hero.leader() == "tigey" else "tigey"
+		var missing := selected_long if hero.leader() == selected_short else selected_short
 		hero.join(missing)
 		_follower_pos = c.position
 		play_sfx("buddy_join")
@@ -886,7 +920,6 @@ func on_boss_landed(pos: Vector2) -> void:
 	_drop_barrel_if_needed()
 
 
-## Big Teddy's stomps shake a barrel loose from above whenever fewer than 2 throwables are lying in the arena.
 func _drop_barrel_if_needed() -> void:
 	var ready := 0
 	for c in crates:
@@ -928,7 +961,7 @@ func _free_jessica() -> void:
 	hero.controls_locked = true
 	_show_banner("JESSICA IS SAVED!", "", 99.0)
 	play_sfx("win")
-	hero.make_leader("tigey")     # Tigey sings to Jessica when she reaches him
+	hero.make_leader(selected_short)
 	get_tree().create_timer(15.0).timeout.connect(func():
 		if not _song_started:
 			_sing_to_jessica())
@@ -965,12 +998,14 @@ func _show_banner(title: String, sub: String, secs: float) -> void:
 		_hud.queue_redraw()
 
 
-# ------------------------------------------------------------------ loop
-
 func _physics_process(_delta: float) -> void:
 	if hero.dead or _won:
 		return
 	var pr: Rect2 = hero.body_rect()
+	for sr in _spikes:
+		if pr.intersects(sr):
+			hero.take_hit(sr.get_center().x)
+			break
 	for b in bunnies:
 		if is_instance_valid(b) and b.alive and b.hurt_t <= 0.0 and pr.intersects(b.body_rect()):
 			hero.take_hit(b.position.x)
@@ -993,7 +1028,6 @@ func _lock_arena() -> void:
 			boss.activate())
 
 
-## Restart from the boss checkpoint: both buddies, standing at the arena entrance.
 func _start_at_boss() -> void:
 	hero.position = Vector2(_arena_left + 40.0, (LEVEL.size() - 2) * TILE)
 	hero.last_safe = hero.position
@@ -1002,8 +1036,6 @@ func _start_at_boss() -> void:
 	_update_camera()
 
 
-## Starts the voice intro after the player's first input of any kind (screen, on-screen buttons, keys, pad),
-## and on the web only once the browser's audio is actually running (iPhone unlocks it on touch release).
 func _update_intro(delta: float) -> void:
 	if not _intro_pending:
 		return
@@ -1055,7 +1087,6 @@ func _update_camera() -> void:
 	_bg_clouds.position.x = roundf(left * 0.8)
 
 
-## DKC-style buddy: trails behind the leader, replaying his jumps a few frames late.
 func _update_follower(delta: float) -> void:
 	var who: String = hero.follower()
 	_follower.visible = who != "" and not hero.dead
@@ -1100,14 +1131,12 @@ func _update_jessica(delta: float) -> void:
 		_jessica.position.x += signf(dx) * minf(absf(dx), 40.0 * delta)
 		_jessica.flip_h = dx < 0.0
 	elif not _song_started:
-		_jessica.flip_h = true      # face Tigey
+		_jessica.flip_h = true
 		hero.facing = 1
 		_sing_to_jessica()
 	_jessica.frame = J_HAPPY[int(_jessica_t * 5.0) % 2]
 	_jessica.position.y = _cage_pos.y - 12.0 - (2.0 if _jessica.frame == J_HAPPY[1] else 0.0)
 
-
-# ------------------------------------------------------------------ drawing
 
 func _draw_hills() -> void:
 	var x := -128

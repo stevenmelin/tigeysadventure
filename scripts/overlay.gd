@@ -1,18 +1,18 @@
 extends Node2D
 ## Full-screen overlays that freeze the game:
-## - PAUSE MENU (II button, Esc/Tab, gamepad Start, or automatically when you leave the web app):
-##   RESUME / BONE SHOP / SOUND ON-OFF / RESTART LEVEL
+## - CHARACTER SELECT (at game start): pick 1 Short-Range + 1 Long-Range buddy
+## - PAUSE MENU (II button, Esc/Tab, gamepad Start, or leaving the web app)
 ## - BONE SHOP (tap the bone counter, P / Enter, or from the pause menu)
-## Runs while the game tree is paused (process_mode = ALWAYS).
 
 const PixelFont := preload("res://scripts/pixel_font.gd")
+const HeroScript := preload("res://scripts/player.gd")
 const ICONS_TEX := preload("res://assets/shop_icons.png")
 const BONE_TEX := preload("res://assets/bone.png")
 
 # Order MUST match SHOP_ICONS in tools/make_art.py (icon frame = index)
 const ITEMS := [
-	{"id": "zap", "name": "ZAP BALL", "who": "ELLIE", "desc": "SHOCK SPIT - 2X DAMAGE", "cost": 4},
-	{"id": "flame", "name": "FLAME PUNCH", "who": "TIGEY", "desc": "FIRE FIST - 2X DAMAGE", "cost": 4},
+	{"id": "zap", "name": "ZAP BALL", "who": "LONG RANGE", "desc": "SHOCK SPIT - 2X DAMAGE", "cost": 4},
+	{"id": "flame", "name": "FLAME PUNCH", "who": "SHORT RANGE", "desc": "FIRE FIST - 2X DAMAGE", "cost": 4},
 	{"id": "shield", "name": "SHIELD", "who": "BOTH", "desc": "EACH BUDDY TAKES 2 HITS", "cost": 6},
 ]
 const CARD_Y := [22, 56, 90]
@@ -21,14 +21,18 @@ const CLOSE_RECT := Rect2(144, 2, 14, 12)
 const MENU := ["RESUME", "BONE SHOP", "SOUND", "RESTART LEVEL"]
 const MENU_Y := 40
 const MENU_H := 18
+const START_RECT := Rect2(46, 118, 68, 18)
 
 var main: Node
-var mode := "none"     # none / pause / shop
+var mode := "none"     # none / select / pause / shop
 var _sel := 0
-var _armed := -1       # touch: first tap selects, second tap on the same card buys
+var _armed := -1
 var _msg := ""
 var _msg_t := 0.0
 var _opened_t := 0.0
+var _short_idx := 0
+var _long_idx := 0
+var _select_row := 0   # 0 = short-range row, 1 = long-range row
 
 
 func _ready() -> void:
@@ -38,12 +42,16 @@ func _ready() -> void:
 
 func open(m: String) -> void:
 	if mode == "shop" and m == "pause":
-		return   # already frozen behind the shop
+		return
 	mode = m
 	_sel = 0
 	_armed = -1
 	_msg = ""
 	_opened_t = 0.25
+	if m == "select":
+		_short_idx = maxi(HeroScript.SHORT_RANGE.find(main.selected_short), 0)
+		_long_idx = maxi(HeroScript.LONG_RANGE.find(main.selected_long), 0)
+		_select_row = 0
 	visible = true
 	get_tree().paused = true
 	if m == "pause":
@@ -63,6 +71,13 @@ func is_open() -> bool:
 	return mode != "none"
 
 
+func _confirm_select() -> void:
+	var s: String = HeroScript.SHORT_RANGE[_short_idx]
+	var l: String = HeroScript.LONG_RANGE[_long_idx]
+	main.apply_character_selection(s, l)
+	close()
+
+
 func _process(delta: float) -> void:
 	if mode == "none":
 		return
@@ -74,6 +89,31 @@ func _process(delta: float) -> void:
 			queue_redraw()
 	if _opened_t > 0.0:
 		return
+	if mode == "select":
+		if Input.is_action_just_pressed("move_right"):
+			if _select_row == 0:
+				_short_idx = (_short_idx + 1) % HeroScript.SHORT_RANGE.size()
+			else:
+				_long_idx = (_long_idx + 1) % HeroScript.LONG_RANGE.size()
+			queue_redraw()
+		elif Input.is_action_just_pressed("move_left"):
+			if _select_row == 0:
+				_short_idx = (_short_idx + HeroScript.SHORT_RANGE.size() - 1) % HeroScript.SHORT_RANGE.size()
+			else:
+				_long_idx = (_long_idx + HeroScript.LONG_RANGE.size() - 1) % HeroScript.LONG_RANGE.size()
+			queue_redraw()
+		elif Input.is_action_just_pressed("swap"):
+			_select_row = 1 - _select_row
+			queue_redraw()
+		elif Input.is_action_just_pressed("jump"):
+			if _select_row == 0:
+				_select_row = 1
+				queue_redraw()
+			else:
+				_confirm_select()
+		elif Input.is_action_just_pressed("attack"):
+			_confirm_select()
+		return
 	if mode == "pause":
 		if Input.is_action_just_pressed("move_right"):
 			_select((_sel + 1) % MENU.size())
@@ -84,7 +124,6 @@ func _process(delta: float) -> void:
 		elif Input.is_action_just_pressed("attack") or Input.is_action_just_pressed("pause"):
 			close()
 		return
-	# shop
 	if Input.is_action_just_pressed("move_right"):
 		_select((_sel + 1) % ITEMS.size())
 	elif Input.is_action_just_pressed("move_left"):
@@ -106,6 +145,22 @@ func _input(event: InputEvent) -> void:
 	if at == null:
 		return
 	get_viewport().set_input_as_handled()
+	if mode == "select":
+		for i in HeroScript.SHORT_RANGE.size():
+			if Rect2(10 + i * 48, 28, 44, 34).has_point(at):
+				_short_idx = i
+				_select_row = 0
+				queue_redraw()
+				return
+		for i in HeroScript.LONG_RANGE.size():
+			if Rect2(32 + i * 52, 78, 46, 34).has_point(at):
+				_long_idx = i
+				_select_row = 1
+				queue_redraw()
+				return
+		if START_RECT.has_point(at):
+			_confirm_select()
+		return
 	if mode == "pause":
 		for i in MENU.size():
 			if Rect2(24, MENU_Y + i * (MENU_H + 4), 112, MENU_H).has_point(at):
@@ -127,7 +182,6 @@ func _input(event: InputEvent) -> void:
 			return
 
 
-## Restart asks twice (tap again / press A again) so it can't happen by accident.
 func _menu_pick(i: int, _touch: bool) -> void:
 	match MENU[i]:
 		"RESUME":
@@ -181,9 +235,31 @@ func _draw() -> void:
 	if mode == "none":
 		return
 	var h: float = main.VIEW.y
-	draw_rect(Rect2(0, 0, main.VIEW.x, h), Color(0.094, 0.063, 0.125, 0.88))
+	draw_rect(Rect2(0, 0, main.VIEW.x, h), Color(0.094, 0.063, 0.125, 0.92))
 	var yellow := Color(0.973, 0.847, 0.251)
 	var dim := Color(0.62, 0.6, 0.72)
+	if mode == "select":
+		PixelFont.draw_centered(self, "CHOOSE 2 BUDDIES", 80, 6, yellow)
+		PixelFont.draw_centered(self, "1 SHORT RANGE (PUNCH)", 80, 19, yellow if _select_row == 0 else dim)
+		for i in HeroScript.SHORT_RANGE.size():
+			var cid: String = HeroScript.SHORT_RANGE[i]
+			var r := Rect2(10 + i * 48, 28, 44, 34)
+			draw_rect(r, Color(0.22, 0.2, 0.3))
+			draw_rect(r, yellow if i == _short_idx else Color(0.4, 0.38, 0.5), false)
+			draw_texture_rect_region(HeroScript.TEXTURES[cid], Rect2(r.position.x + 8, r.position.y + 1, 28, 28), Rect2(0, 0, 28, 28))
+			PixelFont.draw_centered(self, cid.to_upper(), r.position.x + 22, r.position.y + 27, yellow if i == _short_idx else Color.WHITE)
+		PixelFont.draw_centered(self, "1 LONG RANGE (SPIT)", 80, 69, yellow if _select_row == 1 else dim)
+		for i in HeroScript.LONG_RANGE.size():
+			var cid: String = HeroScript.LONG_RANGE[i]
+			var r := Rect2(32 + i * 52, 78, 46, 34)
+			draw_rect(r, Color(0.22, 0.2, 0.3))
+			draw_rect(r, yellow if i == _long_idx else Color(0.4, 0.38, 0.5), false)
+			draw_texture_rect_region(HeroScript.TEXTURES[cid], Rect2(r.position.x + 9, r.position.y + 1, 28, 28), Rect2(0, 0, 28, 28))
+			PixelFont.draw_centered(self, cid.to_upper(), r.position.x + 23, r.position.y + 27, yellow if i == _long_idx else Color.WHITE)
+		draw_rect(START_RECT, Color(0.2, 0.55, 0.3))
+		draw_rect(START_RECT, yellow, false)
+		PixelFont.draw_centered(self, "START!", 80, 124, Color.WHITE)
+		return
 	if mode == "pause":
 		PixelFont.draw_centered(self, "PAUSED", 80, 20, yellow)
 		for i in MENU.size():

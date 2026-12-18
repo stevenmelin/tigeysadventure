@@ -1,15 +1,20 @@
 extends CharacterBody2D
-## The hero party, Donkey Kong Country style: Tigey + Ellie. party[0] is the leader (the one you control);
-## party[1], if present, is the follower drawn by main.gd. Getting hit loses the leader; with one left, a hit is fatal.
-## Tigey punches (short range, smashes rocks). Ellie spits water (long range) and lifts small rocks with her trunk to throw.
-## Shield upgrade: each buddy takes 2 hits before being knocked away.
-## Node origin = bottom-centre of the feet.
+## The hero party, Donkey Kong Country style: 1 Short-Range buddy (Tigey, Tangle, or Dozey) +
+## 1 Long-Range buddy (Ellie or Pan). party[0] is the leader; party[1] is the follower.
+## Short-range punches (smashes rocks/boulders & clears Vine Walls).
+## Long-range spits water/projectiles, lifts small rocks to throw, and extinguishes Fire Walls.
 
 const TEXTURES := {
 	"tigey": preload("res://assets/tigey.png"),
+	"tangle": preload("res://assets/tangle.png"),
+	"dozey": preload("res://assets/dozey.png"),
 	"ellie": preload("res://assets/ellie.png"),
+	"pan": preload("res://assets/pan.png"),
 }
-# Frame indices - both sheets share this layout. MUST match TIGEY_FRAMES / ELLIE_FRAMES in tools/make_art.py
+const SHORT_RANGE := ["tigey", "tangle", "dozey"]
+const LONG_RANGE := ["ellie", "pan"]
+
+# Frame indices - all character sheets share this layout. MUST match TIGEY_FRAMES / ELLIE_FRAMES in tools/make_art.py
 const FRAME_COUNT := 12
 const F_IDLE := [0, 1]
 const F_WALK := [2, 3, 4, 5]
@@ -42,8 +47,8 @@ var dead := false
 var controls_locked := false
 var last_safe := Vector2.ZERO
 var carrying: Node = null
-var history: Array = []      # recent positions, newest last (follower trails these)
-var member_hp := {"tigey": 1, "ellie": 1}
+var history: Array = []
+var member_hp := {"tigey": 1, "tangle": 1, "dozey": 1, "ellie": 1, "pan": 1}
 var max_hp := 1
 
 var _coyote := 0.0
@@ -71,7 +76,7 @@ func _ready() -> void:
 	add_child(cs)
 	_sprite = Sprite2D.new()
 	_sprite.hframes = FRAME_COUNT
-	_sprite.position = Vector2(0, -14)   # 28x28 frame, feet on its bottom row
+	_sprite.position = Vector2(0, -14)
 	add_child(_sprite)
 	_refresh_texture()
 	last_safe = position
@@ -80,7 +85,6 @@ func _ready() -> void:
 	add_child(_shield_fx)
 
 
-## Re-read shop upgrades (called at spawn and after every purchase).
 func refresh_upgrades() -> void:
 	var new_max := 2 if main.has_upgrade("shield") else 1
 	if new_max != max_hp:
@@ -103,6 +107,14 @@ func follower() -> String:
 	return party[1] if party.size() > 1 else ""
 
 
+func is_short_range(who: String) -> bool:
+	return who in SHORT_RANGE
+
+
+func is_long_range(who: String) -> bool:
+	return who in LONG_RANGE
+
+
 func is_attacking() -> bool:
 	return _attack_t >= 0.0
 
@@ -117,7 +129,8 @@ func punch_rect() -> Rect2:
 
 
 func _refresh_texture() -> void:
-	_sprite.texture = TEXTURES[leader()]
+	if _sprite:
+		_sprite.texture = TEXTURES[leader()]
 
 
 func _physics_process(delta: float) -> void:
@@ -192,10 +205,10 @@ func _on_attack_pressed() -> void:
 		return
 	if is_on_floor():
 		var c: Node = main.crate_touching(body_rect())
-		if c == null and leader() == "ellie":
+		if c == null and is_long_range(leader()):
 			var rk: Node = main.rock_touching(body_rect())
 			if rk:
-				c = main.lift_rock(rk)   # trunk lift instead of smashing
+				c = main.lift_rock(rk)
 		if c:
 			carrying = c
 			c.pick_up(self)
@@ -204,12 +217,12 @@ func _on_attack_pressed() -> void:
 	_attack_t = 0.0
 	_attack_done = false
 	_lunged = false
-	main.play_sfx("punch" if leader() == "tigey" else "spit")
+	main.play_sfx("punch" if is_short_range(leader()) else "spit")
 
 
 func _update_attack(delta: float) -> void:
 	_attack_t += delta
-	if leader() == "tigey":
+	if is_short_range(leader()):
 		if _attack_t >= ATTACK_ACTIVE_FROM and not _lunged:
 			_lunged = true
 			if is_on_floor():
@@ -234,7 +247,6 @@ func _try_swap() -> void:
 	main.on_swapped()
 
 
-## Puts `member` in front (brings them back if they were knocked away). Used for the ending.
 func make_leader(member: String) -> void:
 	if not party.has(member):
 		party.append(member)
@@ -260,7 +272,7 @@ func take_hit(from_x: float) -> void:
 	_drop_carried()
 	_attack_t = -1.0
 	if member_hp.get(leader(), 1) > 1:
-		member_hp[leader()] -= 1        # shield absorbs this hit
+		member_hp[leader()] -= 1
 		_shield_fx.queue_redraw()
 		main.spawn_fx("spark", position + Vector2(0, -12))
 		_hurt_t = HURT_TIME
@@ -286,7 +298,6 @@ func take_hit(from_x: float) -> void:
 		main.on_player_died()
 
 
-## Pit fall: lose the leader and come back on safe ground (or die if alone).
 func fell_in_pit() -> void:
 	_drop_carried()
 	if party.size() > 1:
