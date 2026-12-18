@@ -1,7 +1,8 @@
 extends Node2D
 ## Full-screen overlays that freeze the game:
-## - CHARACTER SELECT (at game start): pick 1 Short-Range + 1 Long-Range buddy
-## - WORLD MAP (SMW-style level select with unlockable & secret routes)
+## - TITLE SCREEN (at game start)
+## - CHARACTER SELECT: pick 1 Short-Range + 1 Long-Range buddy
+## - WORLD MAP (World 1: 1-1 through 1-4 Finish Signs, 1-5 Boss)
 ## - PAUSE MENU (II button, Esc/Tab, gamepad Start, or leaving the web app)
 ## - BONE SHOP (tap the bone counter, P / Enter, or from the pause menu)
 
@@ -25,13 +26,15 @@ const MENU_H := 16
 const START_RECT := Rect2(46, 118, 68, 18)
 
 const MAP_NODES := [
-	{"idx": 0, "code": "1-1", "name": "RAINFOREST", "pos": Vector2(30, 88), "secret": false},
-	{"idx": 1, "code": "1-2", "name": "WATERFALL CLIMB", "pos": Vector2(84, 62), "secret": false},
-	{"idx": 2, "code": "1-S", "name": "SNOWY PEAKS", "pos": Vector2(132, 38), "secret": true},
+	{"idx": 0, "code": "1-1", "name": "RAINFOREST", "pos": Vector2(22, 84), "boss": false},
+	{"idx": 1, "code": "1-2", "name": "WATERFALL CLIMB", "pos": Vector2(52, 64), "boss": false},
+	{"idx": 2, "code": "1-3", "name": "VINE CANOPY", "pos": Vector2(82, 82), "boss": false},
+	{"idx": 3, "code": "1-4", "name": "EMBER RIDGE", "pos": Vector2(110, 58), "boss": false},
+	{"idx": 4, "code": "1-5", "name": "BIG TEDDY LAIR", "pos": Vector2(138, 40), "boss": true},
 ]
 
 var main: Node
-var mode := "none"     # none / select / map / pause / shop
+var mode := "none"     # none / title / select / map / pause / shop
 var _sel := 0
 var _armed := -1
 var _msg := ""
@@ -110,6 +113,13 @@ func _process(delta: float) -> void:
 			queue_redraw()
 	if _opened_t > 0.0:
 		return
+	if mode == "title":
+		if Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("attack") or Input.is_action_just_pressed("pause"):
+			main.play_sfx("buddy_join")
+			mode = "select"
+			_opened_t = 0.2
+			queue_redraw()
+		return
 	if mode == "select":
 		if Input.is_action_just_pressed("move_right"):
 			if _select_row == 0:
@@ -176,6 +186,12 @@ func _input(event: InputEvent) -> void:
 	if at == null:
 		return
 	get_viewport().set_input_as_handled()
+	if mode == "title":
+		main.play_sfx("buddy_join")
+		mode = "select"
+		_opened_t = 0.2
+		queue_redraw()
+		return
 	if mode == "select":
 		for i in HeroScript.SHORT_RANGE.size():
 			if Rect2(10 + i * 48, 28, 44, 34).has_point(at):
@@ -194,7 +210,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if mode == "map":
 		for n in MAP_NODES:
-			if Rect2(n.pos - Vector2(16, 16), Vector2(32, 32)).has_point(at):
+			if Rect2(n.pos - Vector2(14, 14), Vector2(28, 28)).has_point(at):
 				if _map_idx == n.idx:
 					_enter_map_level(n.idx)
 				else:
@@ -285,9 +301,23 @@ func _draw() -> void:
 	if mode == "none":
 		return
 	var h: float = main.VIEW.y
-	draw_rect(Rect2(0, 0, main.VIEW.x, h), Color(0.094, 0.063, 0.125, 0.92))
+	draw_rect(Rect2(0, 0, main.VIEW.x, h), Color(0.094, 0.063, 0.125, 0.94))
 	var yellow := Color(0.973, 0.847, 0.251)
 	var dim := Color(0.62, 0.6, 0.72)
+	if mode == "title":
+		draw_rect(Rect2(8, 12, 144, 120), Color(0.14, 0.28, 0.24))
+		draw_rect(Rect2(8, 12, 144, 120), yellow, false)
+		PixelFont.draw_centered(self, "TIGEY'S", 80, 22, yellow)
+		PixelFont.draw_centered(self, "ADVENTURE", 80, 32, Color.WHITE)
+		PixelFont.draw_centered(self, "WORLD 1", 80, 44, Color(0.55, 0.9, 0.65))
+		draw_texture_rect_region(HeroScript.TEXTURES[main.selected_short], Rect2(44, 56, 28, 28), Rect2(0, 0, 28, 28))
+		draw_texture_rect_region(HeroScript.TEXTURES[main.selected_long], Rect2(88, 56, 28, 28), Rect2(0, 0, 28, 28))
+		draw_rect(Rect2(34, 96, 92, 18), Color(0.2, 0.55, 0.3))
+		draw_rect(Rect2(34, 96, 92, 18), yellow, false)
+		PixelFont.draw_centered(self, "TAP / PRESS START", 80, 102, Color.WHITE)
+		if main.build_id != "":
+			PixelFont.draw_centered(self, "BUILD " + main.build_id.to_upper(), 80, 120, dim)
+		return
 	if mode == "select":
 		PixelFont.draw_centered(self, "CHOOSE 2 BUDDIES", 80, 6, yellow)
 		PixelFont.draw_centered(self, "1 SHORT RANGE (PUNCH)", 80, 19, yellow if _select_row == 0 else dim)
@@ -311,29 +341,27 @@ func _draw() -> void:
 		PixelFont.draw_centered(self, "WORLD MAP", 80, 124, Color.WHITE)
 		return
 	if mode == "map":
-		# SMW-style island backdrop
 		draw_rect(Rect2(6, 18, 148, 94), Color(0.18, 0.42, 0.58))
-		draw_rect(Rect2(14, 26, 132, 78), Color(0.26, 0.58, 0.30))
-		draw_rect(Rect2(104, 24, 42, 32), Color(0.84, 0.90, 0.96))  # snowy peak corner
-		PixelFont.draw_centered(self, "WORLD MAP", 80, 6, yellow)
-		# Paths between nodes
-		draw_line(MAP_NODES[0].pos, MAP_NODES[1].pos, yellow if main.is_level_unlocked(1) else dim, 2.0)
-		draw_line(MAP_NODES[1].pos, MAP_NODES[2].pos, Color(0.55, 0.85, 1.0) if main.is_level_unlocked(2) else Color(0.35, 0.35, 0.45), 2.0)
+		draw_rect(Rect2(12, 24, 136, 80), Color(0.26, 0.58, 0.30))
+		draw_rect(Rect2(114, 24, 34, 34), Color(0.45, 0.25, 0.25))  # boss fortress corner
+		PixelFont.draw_centered(self, "WORLD 1 MAP", 80, 6, yellow)
+		for i in MAP_NODES.size() - 1:
+			draw_line(MAP_NODES[i].pos, MAP_NODES[i + 1].pos, yellow if main.is_level_unlocked(i + 1) else dim, 2.0)
 		for n in MAP_NODES:
 			var unlocked: bool = main.is_level_unlocked(n.idx)
 			var cleared: bool = main.cleared_levels.has(n.idx)
-			var col := yellow if cleared else (Color(0.9, 0.35, 0.35) if unlocked else Color(0.35, 0.35, 0.45))
-			draw_circle(n.pos, 7.0, Color(0.094, 0.063, 0.125))
-			draw_circle(n.pos, 5.0, col)
+			var col := yellow if cleared else (Color(0.95, 0.3, 0.3) if n.boss and unlocked else (Color(0.9, 0.45, 0.35) if unlocked else Color(0.35, 0.35, 0.45)))
+			draw_circle(n.pos, 6.5, Color(0.094, 0.063, 0.125))
+			draw_circle(n.pos, 4.5, col)
 			if n.idx == _map_idx:
-				draw_arc(n.pos, 9.5, 0.0, TAU, 16, Color.WHITE, 1.5)
+				draw_arc(n.pos, 8.5, 0.0, TAU, 16, Color.WHITE, 1.5)
 				draw_texture_rect_region(HeroScript.TEXTURES[main.selected_short], Rect2(n.pos.x - 14, n.pos.y - 26, 28, 28), Rect2(0, 0, 28, 28))
-			PixelFont.draw_centered(self, n.code, n.pos.x, n.pos.y + 9, Color.WHITE if unlocked else dim)
+			PixelFont.draw_centered(self, n.code, n.pos.x, n.pos.y + 8, Color.WHITE if unlocked else dim)
 		var cur: Dictionary = MAP_NODES[_map_idx]
-		var status := "" if main.is_level_unlocked(cur.idx) else " (LOCKED)"
-		if cur.secret and not main.is_level_unlocked(cur.idx):
-			status = " (SECRET: 5+ BONES)"
-		PixelFont.draw_centered(self, cur.name + status, 80, 104, yellow if main.is_level_unlocked(cur.idx) else dim)
+		var tag := " (BOSS)" if cur.boss else ""
+		if not main.is_level_unlocked(cur.idx):
+			tag = " (LOCKED)"
+		PixelFont.draw_centered(self, cur.name + tag, 80, 104, yellow if main.is_level_unlocked(cur.idx) else dim)
 		draw_rect(START_RECT, Color(0.2, 0.55, 0.3) if main.is_level_unlocked(cur.idx) else Color(0.3, 0.3, 0.35))
 		draw_rect(START_RECT, yellow, false)
 		PixelFont.draw_centered(self, "PLAY!", 80, 124, Color.WHITE)

@@ -1,6 +1,7 @@
 extends Node2D
-## Tigey's Adventure - multi-level platformer with SNES 4-layer parallax, weather/ambience,
-## vertical platforming, SMW-style World Map, Character Select, and journal hazards.
+## Tigey's Adventure - World 1 (1-1 through 1-4 with Finish Signs, 1-5 Big Teddy Boss).
+## Features Title Screen, Character Select, World Map, persistent saves, SNES 4-layer parallax,
+## dynamic weather/ambience, unique character SFX, and journal hazards (^, F, V).
 
 const PixelFont := preload("res://scripts/pixel_font.gd")
 const HeroScript := preload("res://scripts/player.gd")
@@ -39,17 +40,26 @@ const SFX := {
 	"boss_land": preload("res://audio/sfx/boss_land.ogg"),
 	"boss_defeat": preload("res://audio/sfx/boss_defeat.ogg"),
 }
+# Unique retro pixel pitch signature per playable character (jump, punch/spit, hurt)
+const CHAR_SFX_PITCH := {
+	"tigey": 1.0,
+	"tangle": 1.24,
+	"dozey": 0.78,
+	"ellie": 0.92,
+	"pan": 1.14,
+}
+const BOSS_SFX_PITCH := {
+	"boss_intro": 0.72,
+	"boss_hit": 0.80,
+	"boss_land": 0.65,
+	"boss_defeat": 0.75,
+}
+const CHAR_SFX_KEYS := ["jump", "punch", "spit", "hurt"]
+
 const MUSIC_LEVEL := preload("res://audio/music/level1_sunny_platforming.ogg")
 const MUSIC_BOSS := preload("res://audio/music/boss_the_big_baddie.ogg")
 const MUSIC_VICTORY := preload("res://audio/music/victory_retro.ogg")
 const MUSIC_DB := -7.0
-const DUCK_DB := -14.0
-const VOICES := {
-	"tigey_intro": preload("res://audio/voice/tigey_intro.ogg"),
-	"ellie_intro": preload("res://audio/voice/ellie_intro.ogg"),
-	"big_beary": preload("res://audio/voice/big_beary.ogg"),
-	"oh_jessica": preload("res://audio/voice/oh_jessica_song.ogg"),
-}
 const SPEAKER_TEX := preload("res://assets/speaker.png")
 const SPEAKER_FRAME_COUNT := 2
 const SPEAKER_RECT := Rect2(140, 1, 18, 16)
@@ -63,7 +73,8 @@ const SFX_VOICES := 8
 const TILE := 16
 const VIEW := Vector2(160, 144)
 
-const TILE_COUNT := 8
+# Tile indices in assets/tiles.png - MUST match TILE_ORDER in tools/make_art.py
+const TILE_COUNT := 9
 const T_GRASS := 0
 const T_DIRT := 1
 const T_BLOCK := 2
@@ -72,12 +83,75 @@ const T_TUFT := 4
 const T_SPIKES := 5
 const T_FIREWALL := 6
 const T_VINEWALL := 7
+const T_SIGN := 8
 
 const BUTTON_ACTIONS := ["move_left", "move_right", "jump", "attack", "swap"]
 const JESSICA_FRAME_COUNT := 4
 const J_SAD := [0, 1]
 const J_HAPPY := [2, 3]
 
+# World 1-1: Rainforest (Finish Sign S)
+const LEVEL_1 := [
+	"................................................................................",
+	"................................................................................",
+	"...................................................f............................",
+	".....................r...........................====...........................",
+	"...................====.....f.b.................................................",
+	"...........................#######..............................................",
+	"..P...ft.r.t.b.B.......crr.#######.tc.....B.f.r.b.....b..rt...............S.....",
+	"######################################..########################################",
+	"######################################..########################################",
+]
+
+# World 1-2: Waterfall Climb (Vertical + Rain + Hazards + Finish Sign S)
+const LEVEL_2 := [
+	"................................................................................",
+	"..............................r..r..c...........................................",
+	"............................===========.........................................",
+	"..................b...r....................b...r................................",
+	"...............=========................=========...............................",
+	"................................................................................",
+	"..........===...............===......................===........................",
+	"................................................................................",
+	".....................f.b..........V.........F...................................",
+	"..P...t.^.r.b.B....#######....c...V....r....F....b..rt....................S.....",
+	"######################################..########################################",
+	"######################################..########################################",
+]
+
+# World 1-3: Vine Canopy (Vertical + Jungle + Vine Walls + Spikes + Finish Sign S)
+const LEVEL_3 := [
+	"................................................................................",
+	".........................r.r.r.c................................................",
+	".......................===========..............................................",
+	".............b....................................b.............................",
+	"..........=======..............................=======..........................",
+	".........................===..........===.......................................",
+	"................................................................................",
+	"......===..................................................===..................",
+	".................b...........V........V........b................................",
+	"..P...^.r.^.B...###..c..r....V...^....V...B...###...rt....................S.....",
+	"######################################..########################################",
+	"######################################..########################################",
+]
+
+# World 1-4: Ember Ridge (Vertical + Snow + Fire Walls + Spikes + Finish Sign S)
+const LEVEL_4 := [
+	"................................................................................",
+	".......................r...r...c...r............................................",
+	".....................=================..........................................",
+	"...........b.............................................b......................",
+	"........=======.......................................=======...................",
+	".......................====...........====......................................",
+	"................................................................................",
+	".....====.....................................................====..............",
+	"...............b..........F.......V........F.........b..........................",
+	"..P..^..r.B..###..c..r....F...^...V...^....F...B...###...rt...............S.....",
+	"######################################..########################################",
+	"######################################..########################################",
+]
+
+# World 1-5: Big Teddy's Lair (Boss Level - also used by autotest.gd)
 const ARENA_COL := 66
 const LEVEL := [
 	"................................................................................",
@@ -91,41 +165,12 @@ const LEVEL := [
 	"######################################..########################################",
 ]
 
-# Extra levels: vertical platforming (12 rows = 192px tall) + journal hazards (^, F, V) + weather
-const LEVEL_2 := [
-	"................................................................................",
-	"..............................r..r..c...........................................",
-	"............................===========.........................................",
-	"..................b...r....................b...r................................",
-	"...............=========................=========...............................",
-	"................................................................................",
-	"..........===...............===......................===........................",
-	"................................................................................",
-	".....................f.b..........V.........F...................................",
-	"..P...t.^.r.b.B....#######....c...V....r....F....b..rt.............o.c.o..T..J..",
-	"######################################..########################################",
-	"######################################..########################################",
-]
-
-const LEVEL_3 := [
-	"................................................................................",
-	".........................r.r.r.c................................................",
-	".......................===========..............................................",
-	".............b....................................b.............................",
-	"..........=======..............................=======..........................",
-	".........................===..........===.......................................",
-	"................................................................................",
-	"......===..................................................===..................",
-	".................b...........V........F........b................................",
-	"..P...^.r.^.B...###..c..r....V...^....F...B...###...rt.............o.c.o..T..J..",
-	"######################################..########################################",
-	"######################################..########################################",
-]
-
 const LEVEL_META := [
-	{"name": "1-1 RAINFOREST", "weather": "jungle", "rows": LEVEL, "arena_col": 66},
-	{"name": "1-2 WATERFALL CLIMB", "weather": "rain", "rows": LEVEL_2, "arena_col": 66},
-	{"name": "1-S SNOWY PEAKS", "weather": "snow", "rows": LEVEL_3, "arena_col": 66},
+	{"name": "1-1 RAINFOREST", "weather": "jungle", "rows": LEVEL_1, "arena_col": -1},
+	{"name": "1-2 WATERFALL CLIMB", "weather": "rain", "rows": LEVEL_2, "arena_col": -1},
+	{"name": "1-3 VINE CANOPY", "weather": "jungle", "rows": LEVEL_3, "arena_col": -1},
+	{"name": "1-4 EMBER RIDGE", "weather": "snow", "rows": LEVEL_4, "arena_col": -1},
+	{"name": "1-5 BIG TEDDY LAIR", "weather": "jungle", "rows": LEVEL, "arena_col": ARENA_COL},
 ]
 
 const INPUT_KEYS := {
@@ -140,13 +185,11 @@ const INPUT_KEYS := {
 }
 
 static var boss_checkpoint := false
-static var intro_played := false
 static var selected_short := "tigey"
 static var selected_long := "ellie"
-static var char_selected := false
+static var title_shown := false
 static var current_level := 0
 static var cleared_levels := {}
-static var secret_unlocked := false
 
 var hero: CharacterBody2D
 var bunnies: Array = []
@@ -166,6 +209,9 @@ var _tiles: Array = []
 var _spikes: Array = []
 var _fire_walls := {}
 var _vine_walls := {}
+var _finish_sign_rect := Rect2()
+var _has_finish_sign := false
+var _has_boss_arena := false
 var _camera: Camera2D
 var _world_draw: Node2D
 var _bg_sky: Node2D
@@ -190,8 +236,8 @@ var _arena_locked := false
 var _arena_left := 0.0
 var _shake := 0.0
 var _cage_pos := Vector2.ZERO
-var _cage: Sprite2D
-var _jessica: Sprite2D
+var _cage: Sprite2D = null
+var _jessica: Sprite2D = null
 var _jessica_t := 0.0
 var _last_window := Vector2i.ZERO
 var _music: AudioStreamPlayer
@@ -202,12 +248,7 @@ var build_id := ""
 var upgrades := {}
 var overlay: Node2D
 var _web_visibility_cb = null
-var _voice: AudioStreamPlayer
 var _music_extra_db := 0.0
-var _intro_pending := false
-var _intro_armed := false
-var _intro_wait := 0.0
-var _song_started := false
 var _toggle_cooldown := 0.0
 var _build_label_t := 0.0
 
@@ -215,6 +256,10 @@ var _build_label_t := 0.0
 func _ready() -> void:
 	randomize()
 	_setup_input()
+	_build_audio()
+	var is_autotest := "--autotest" in OS.get_cmdline_user_args()
+	if is_autotest:
+		current_level = 4
 	var meta: Dictionary = LEVEL_META[clampi(current_level, 0, LEVEL_META.size() - 1)]
 	weather = meta.weather
 	_build_background()
@@ -222,26 +267,20 @@ func _ready() -> void:
 	_build_weather()
 	_build_hud()
 	_build_touch_controls()
-	_build_audio()
 	if OS.has_feature("web"):
 		build_id = str(JavaScriptBridge.eval("window.TIGEY_BUILD || ''", true))
 		_web_visibility_cb = JavaScriptBridge.create_callback(_on_web_visibility)
 		JavaScriptBridge.get_interface("window").tigeyOnVisibility = _web_visibility_cb
-	if boss_checkpoint:
+	if boss_checkpoint and _has_boss_arena:
 		_start_at_boss()
 	else:
 		play_music(MUSIC_LEVEL, true, 3.0)
 	get_tree().root.size_changed.connect(_apply_layout)
 	_apply_layout()
 	var touch := DisplayServer.is_touchscreen_available() or _force_touch()
-	var is_autotest := "--autotest" in OS.get_cmdline_user_args()
-	if not boss_checkpoint and not char_selected and not is_autotest:
-		overlay.open("select")
-	if not boss_checkpoint and not intro_played:
-		intro_played = true
-		_intro_pending = true
-		if not OS.has_feature("web"):
-			get_tree().create_timer(0.8).timeout.connect(_start_intro)
+	if not boss_checkpoint and not title_shown and not is_autotest:
+		title_shown = true
+		overlay.open("title")
 	if not boss_checkpoint:
 		_show_banner(meta.name, "TAP BONES FOR SHOP" if touch else "Z JUMP X ATTACK C SWAP ESC MENU", 4.0)
 	if build_id != "" and not _panel.visible:
@@ -255,16 +294,13 @@ func _ready() -> void:
 func is_level_unlocked(idx: int) -> bool:
 	if idx == 0:
 		return true
-	if idx == 1:
-		return cleared_levels.has(0)
-	if idx == 2:
-		return secret_unlocked or cleared_levels.has(1)
-	return false
+	return cleared_levels.has(idx - 1)
 
 
 func start_level(idx: int) -> void:
 	current_level = clampi(idx, 0, LEVEL_META.size() - 1)
 	boss_checkpoint = false
+	save_progress()
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 
@@ -278,11 +314,11 @@ func apply_character_selection(short_id: String, long_id: String) -> void:
 		return
 	selected_short = short_id
 	selected_long = long_id
-	char_selected = true
 	if hero:
 		hero.party = [selected_short, selected_long]
 		hero._refresh_texture()
 		hero.refresh_upgrades()
+	save_progress()
 	play_sfx("buddy_join")
 
 
@@ -355,7 +391,8 @@ func _parse_level(rows: Array, arena_col: int) -> void:
 	for row in rows:
 		level_w = maxi(level_w, row.length())
 	level_h = rows.size() * TILE
-	_arena_left = arena_col * TILE
+	_has_boss_arena = arena_col >= 0
+	_arena_left = arena_col * TILE if _has_boss_arena else 99999.0
 	for y in rows.size():
 		var row: String = rows[y]
 		for x in level_w:
@@ -384,6 +421,10 @@ func _parse_level(rows: Array, arena_col: int) -> void:
 					_spawn_boss(foot)
 				"J":
 					_cage_pos = foot2x2
+				"S":
+					_tiles.append([cell, T_SIGN])
+					_finish_sign_rect = Rect2(x * TILE, y * TILE, TILE, TILE)
+					_has_finish_sign = true
 				"f":
 					_tiles.append([cell, T_FLOWER])
 				"t":
@@ -423,18 +464,19 @@ func _parse_level(rows: Array, arena_col: int) -> void:
 	_world_draw.draw.connect(_draw_tiles)
 	add_child(_world_draw)
 
-	_jessica = Sprite2D.new()
-	_jessica.texture = JESSICA_TEX
-	_jessica.hframes = JESSICA_FRAME_COUNT
-	_jessica.position = _cage_pos + Vector2(0, -12)
-	_jessica.flip_h = true
-	_jessica.z_index = 1
-	add_child(_jessica)
-	_cage = Sprite2D.new()
-	_cage.texture = CAGE_TEX
-	_cage.position = _cage_pos + Vector2(0, -16)
-	_cage.z_index = 2
-	add_child(_cage)
+	if _has_boss_arena:
+		_jessica = Sprite2D.new()
+		_jessica.texture = JESSICA_TEX
+		_jessica.hframes = JESSICA_FRAME_COUNT
+		_jessica.position = _cage_pos + Vector2(0, -12)
+		_jessica.flip_h = true
+		_jessica.z_index = 1
+		add_child(_jessica)
+		_cage = Sprite2D.new()
+		_cage.texture = CAGE_TEX
+		_cage.position = _cage_pos + Vector2(0, -16)
+		_cage.z_index = 2
+		add_child(_cage)
 
 	_follower = Sprite2D.new()
 	_follower.hframes = HeroScript.FRAME_COUNT
@@ -702,9 +744,6 @@ func _build_audio() -> void:
 	_music = AudioStreamPlayer.new()
 	_music.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(_music)
-	_voice = AudioStreamPlayer.new()
-	_voice.process_mode = Node.PROCESS_MODE_ALWAYS
-	add_child(_voice)
 	for i in SFX_VOICES:
 		var p := AudioStreamPlayer.new()
 		p.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -722,6 +761,15 @@ func _load_progress() -> void:
 		return
 	sound_on = cfg.get_value("audio", "sound_on", true)
 	bones = int(cfg.get_value("progress", "bones", 0))
+	selected_short = str(cfg.get_value("progress", "selected_short", "tigey"))
+	selected_long = str(cfg.get_value("progress", "selected_long", "ellie"))
+	if not selected_short in HeroScript.SHORT_RANGE:
+		selected_short = "tigey"
+	if not selected_long in HeroScript.LONG_RANGE:
+		selected_long = "ellie"
+	for i in LEVEL_META.size():
+		if cfg.get_value("world1", "cleared_%d" % i, false):
+			cleared_levels[i] = true
 	for id in UPGRADE_IDS:
 		if cfg.get_value("upgrades", id, false):
 			upgrades[id] = true
@@ -731,6 +779,10 @@ func save_progress() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("audio", "sound_on", sound_on)
 	cfg.set_value("progress", "bones", bones)
+	cfg.set_value("progress", "selected_short", selected_short)
+	cfg.set_value("progress", "selected_long", selected_long)
+	for i in LEVEL_META.size():
+		cfg.set_value("world1", "cleared_%d" % i, cleared_levels.has(i))
 	for id in UPGRADE_IDS:
 		cfg.set_value("upgrades", id, upgrades.has(id))
 	var err := cfg.save(SETTINGS_PATH)
@@ -748,7 +800,6 @@ func wipe_run() -> void:
 
 func restart_level() -> void:
 	boss_checkpoint = false
-	char_selected = false
 	wipe_run()
 	get_tree().paused = false
 	get_tree().reload_current_scene()
@@ -826,8 +877,6 @@ func toggle_sound() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if _intro_pending and (event is InputEventScreenTouch or event is InputEventMouseButton or event is InputEventKey or event is InputEventJoypadButton) and event.is_pressed():
-		_intro_armed = true
 	if event.is_action_pressed("toggle_sound"):
 		toggle_sound()
 		return
@@ -865,6 +914,12 @@ func play_sfx(sfx_name: String) -> void:
 	var p: AudioStreamPlayer = _voices[_next_voice]
 	_next_voice = (_next_voice + 1) % _voices.size()
 	p.stream = SFX[sfx_name]
+	var pitch := 1.0
+	if sfx_name in CHAR_SFX_KEYS and hero != null:
+		pitch = CHAR_SFX_PITCH.get(hero.leader(), 1.0)
+	elif BOSS_SFX_PITCH.has(sfx_name):
+		pitch = BOSS_SFX_PITCH[sfx_name]
+	p.pitch_scale = pitch
 	p.play()
 
 
@@ -874,33 +929,6 @@ func play_music(stream: AudioStreamOggVorbis, loop: bool, extra_db := 0.0) -> vo
 	_music.stream = stream
 	_music.volume_db = MUSIC_DB + extra_db
 	_music.play()
-
-
-func play_voice(voice_name: String, duck := true) -> float:
-	if not VOICES.has(voice_name):
-		push_error("play_voice: no voice called '%s' in main.gd VOICES" % voice_name)
-		return 0.0
-	var stream: AudioStream = VOICES[voice_name]
-	_voice.stream = stream
-	_voice.play()
-	var length := stream.get_length()
-	if duck and _music.playing:
-		var t := create_tween()
-		t.tween_property(_music, "volume_db", MUSIC_DB + _music_extra_db + DUCK_DB, 0.15)
-		t.tween_interval(maxf(length - 0.15, 0.0))
-		t.tween_property(_music, "volume_db", MUSIC_DB + _music_extra_db, 0.4)
-	return length
-
-
-func _start_intro() -> void:
-	if not _intro_pending:
-		return
-	_intro_pending = false
-	var t1 := play_voice("tigey_intro")
-	_show_banner(selected_short.to_upper(), "", t1)
-	get_tree().create_timer(t1 + 0.25).timeout.connect(func():
-		var t2 := play_voice("ellie_intro")
-		_show_banner(selected_long.to_upper(), "", t2))
 
 
 func stop_music(fade := 0.6) -> void:
@@ -998,6 +1026,22 @@ func on_bunny_defeated(b: Node) -> void:
 	play_sfx("defeat")
 
 
+func on_finish_sign_reached() -> void:
+	if _won:
+		return
+	_won = true
+	hero.controls_locked = true
+	cleared_levels[current_level] = true
+	save_progress()
+	spawn_fx("spark", _finish_sign_rect.get_center())
+	play_sfx("win")
+	_show_banner("LEVEL CLEAR!", "NEXT STAGE UNLOCKED!", 4.0)
+	get_tree().create_timer(3.2).timeout.connect(func():
+		if not ("--autotest" in OS.get_cmdline_user_args()):
+			current_level = mini(current_level + 1, LEVEL_META.size() - 1)
+			overlay.open("map"))
+
+
 func on_boss_landed(pos: Vector2) -> void:
 	_shake = 0.3
 	spawn_fx("poof", pos + Vector2(-14, -4))
@@ -1041,34 +1085,19 @@ func _free_jessica() -> void:
 	jessica_free = true
 	boss_checkpoint = false
 	cleared_levels[current_level] = true
-	if bones >= 5:
-		secret_unlocked = true
-	_cage.visible = false
+	save_progress()
+	if _cage:
+		_cage.visible = false
 	spawn_fx("poof", _cage_pos + Vector2(0, -16))
 	_spawn_debris("debris", _cage_pos + Vector2(0, -16), -1, 5)
 	_won = true
 	hero.controls_locked = true
-	var sub := "SECRET ROUTE UNLOCKED!" if secret_unlocked and current_level < 2 else "NEXT LEVEL UNLOCKED!"
-	_show_banner("JESSICA IS SAVED!", sub, 99.0)
+	_show_banner("WORLD 1 CLEAR!", "JESSICA IS SAVED!", 99.0)
 	play_sfx("win")
 	hero.make_leader(selected_short)
-	get_tree().create_timer(15.0).timeout.connect(func():
-		if not _song_started:
-			_sing_to_jessica())
-
-
-func _sing_to_jessica() -> void:
-	if _song_started:
-		return
-	_song_started = true
-	stop_music(0.4)
-	var song := play_voice("oh_jessica", false)
-	_show_banner("OH JESSICA!", "RETURNING TO WORLD MAP", 99.0)
-	get_tree().create_timer(song + 2.5).timeout.connect(func():
+	get_tree().create_timer(5.0).timeout.connect(func():
 		if not ("--autotest" in OS.get_cmdline_user_args()):
-			overlay.open("map")
-		else:
-			get_tree().reload_current_scene())
+			overlay.open("map"))
 
 
 func on_player_fell() -> void:
@@ -1096,6 +1125,9 @@ func _physics_process(_delta: float) -> void:
 	if hero.dead or _won:
 		return
 	var pr: Rect2 = hero.body_rect()
+	if _has_finish_sign and pr.intersects(_finish_sign_rect):
+		on_finish_sign_reached()
+		return
 	for sr in _spikes:
 		if pr.intersects(sr):
 			hero.take_hit(sr.get_center().x)
@@ -1106,7 +1138,7 @@ func _physics_process(_delta: float) -> void:
 			break
 	if boss and is_instance_valid(boss) and boss.alive and boss.active and pr.intersects(boss.body_rect().grow(-2)):
 		hero.take_hit(boss.position.x)
-	if not _arena_locked and hero.position.x > _arena_left + 24.0:
+	if _has_boss_arena and not _arena_locked and hero.position.x > _arena_left + 24.0:
 		_lock_arena()
 
 
@@ -1115,9 +1147,9 @@ func _lock_arena() -> void:
 	boss_checkpoint = true
 	_add_wall(Rect2(_arena_left - TILE, -VIEW.y, TILE, level_h + VIEW.y * 2))
 	play_music(MUSIC_BOSS, true, 2.0)
-	var talk := play_voice("big_beary")
-	_show_banner("BIG TEDDY!", "SAVE JESSICA!", talk)
-	get_tree().create_timer(maxf(talk, 1.5)).timeout.connect(func():
+	play_sfx("boss_intro")
+	_show_banner("BIG TEDDY!", "SAVE JESSICA!", 2.0)
+	get_tree().create_timer(1.5).timeout.connect(func():
 		if boss and is_instance_valid(boss):
 			boss.activate())
 
@@ -1130,28 +1162,8 @@ func _start_at_boss() -> void:
 	_update_camera()
 
 
-func _update_intro(delta: float) -> void:
-	if not _intro_pending:
-		return
-	if not _intro_armed:
-		for a in BUTTON_ACTIONS:
-			if Input.is_action_pressed(a):
-				_intro_armed = true
-		if Input.is_anything_pressed():
-			_intro_armed = true
-		if not _intro_armed:
-			return
-	_intro_wait += delta
-	if OS.has_feature("web") and _intro_wait < 4.0:
-		var running = JavaScriptBridge.eval("(function(){var c=window.tigeyAudioContexts||[];return c.length>0&&c.every(function(x){return x.state==='running'});})()", true)
-		if not running:
-			return
-	_start_intro()
-
-
 func _process(delta: float) -> void:
 	_time += delta
-	_update_intro(delta)
 	_toggle_cooldown = maxf(_toggle_cooldown - delta, 0.0)
 	if _build_label_t > 0.0:
 		_build_label_t -= delta
@@ -1251,6 +1263,8 @@ func _update_follower(delta: float) -> void:
 
 
 func _update_jessica(delta: float) -> void:
+	if _jessica == null:
+		return
 	_jessica_t += delta
 	if not jessica_free:
 		_jessica.frame = J_SAD[int(_jessica_t * 2.0) % 2]
@@ -1259,10 +1273,9 @@ func _update_jessica(delta: float) -> void:
 	if absf(dx) > 2.0:
 		_jessica.position.x += signf(dx) * minf(absf(dx), 40.0 * delta)
 		_jessica.flip_h = dx < 0.0
-	elif not _song_started:
+	else:
 		_jessica.flip_h = true
 		hero.facing = 1
-		_sing_to_jessica()
 	_jessica.frame = J_HAPPY[int(_jessica_t * 5.0) % 2]
 	_jessica.position.y = _cage_pos.y - 12.0 - (2.0 if _jessica.frame == J_HAPPY[1] else 0.0)
 
@@ -1294,7 +1307,6 @@ func _draw_mountains() -> void:
 		var cpts := PackedVector2Array([Vector2(x + 34, 64), Vector2(x + 44, 44), Vector2(x + 54, 64)])
 		_bg_mountains.draw_colored_polygon(cpts, cap)
 		if weather == "rain":
-			# Animated distant waterfall
 			var wx := x + 64
 			_bg_mountains.draw_rect(Rect2(wx, 58, 12, 70), Color(0.35, 0.68, 0.95, 0.8))
 			var fy := int(_time * 40.0) % 10

@@ -653,7 +653,7 @@ def bone():
 def water():
     c = Canvas(10, 8); p = Part().ellipse(4.5, 3.5, 3.0, 2.0, "A"); p.dot([(3, 3), (4, 3), (3, 2)], "a"); c.add(p); return c.image()
 
-TILE_ORDER = ["grass", "dirt", "block", "flower", "tuft", "spikes", "firewall", "vinewall"]
+TILE_ORDER = ["grass", "dirt", "block", "flower", "tuft", "spikes", "firewall", "vinewall", "sign"]
 def tile(name):
     img = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
     put = lambda x, y, k: img.putpixel((x, y), PAL[k] + (255,))
@@ -702,6 +702,15 @@ def tile(name):
     elif name == "vinewall":
         for y in range(16):
             for x in range(2, 14): put(x, y, "J" if (x + y) % 3 else "j")
+    elif name == "sign":
+        for y in range(9, 16):
+            put(7, y, "n"); put(8, y, "w")
+        for y in range(1, 10):
+            for x in range(1, 15):
+                if y in (1, 9) or x in (1, 14): put(x, y, "K")
+                else: put(x, y, "Y" if (x + y) % 2 == 0 else "W")
+        for x in (4, 5, 6, 7, 8, 9, 10): put(x, 5, "K")
+        put(9, 4, "K"); put(9, 6, "K"); put(8, 3, "K"); put(8, 7, "K")
     return img
 
 def hills():
