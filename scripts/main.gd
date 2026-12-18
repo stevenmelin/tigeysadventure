@@ -1,7 +1,6 @@
 extends Node2D
-## Tigey's Adventure - level 1. Builds the level from LEVEL text, spawns the hero party
-## (1 Short-Range + 1 Long-Range chosen at Character Select), bunnies, rocks, buddy crates,
-## journal hazards (Spikes ^, Fire Wall F, Vine Wall V), and the Big Teddy boss arena.
+## Tigey's Adventure - multi-level platformer with SNES 4-layer parallax, weather/ambience,
+## vertical platforming, SMW-style World Map, Character Select, and journal hazards.
 
 const PixelFont := preload("res://scripts/pixel_font.gd")
 const HeroScript := preload("res://scripts/player.gd")
@@ -64,7 +63,6 @@ const SFX_VOICES := 8
 const TILE := 16
 const VIEW := Vector2(160, 144)
 
-# Tile indices in assets/tiles.png - MUST match TILE_ORDER in tools/make_art.py
 const TILE_COUNT := 8
 const T_GRASS := 0
 const T_DIRT := 1
@@ -80,13 +78,6 @@ const JESSICA_FRAME_COUNT := 4
 const J_SAD := [0, 1]
 const J_HAPPY := [2, 3]
 
-# Level legend:
-#  .  empty     #  ground        =  stone block
-#  P  hero      b  bunny         r  small rock (1 punch)   B  boulder (3 punches, 2x2)
-#  c  buddy crate                o  barrel (throwable, rolls)
-#  T  Big Teddy (boss)           J  Jessica's cage (2x2)
-#  f  flower    t  grass tuft
-#  ^  spikes    F  fire wall (water clears)   V  vine wall (punch clears)
 const ARENA_COL := 66
 const LEVEL := [
 	"................................................................................",
@@ -98,6 +89,43 @@ const LEVEL := [
 	"..P...ft.r.t.b.B.......crr.#######.tc.....B.f.r.b.....b..rt........o.c.o..T..J..",
 	"######################################..########################################",
 	"######################################..########################################",
+]
+
+# Extra levels: vertical platforming (12 rows = 192px tall) + journal hazards (^, F, V) + weather
+const LEVEL_2 := [
+	"................................................................................",
+	"..............................r..r..c...........................................",
+	"............................===========.........................................",
+	"..................b...r....................b...r................................",
+	"...............=========................=========...............................",
+	"................................................................................",
+	"..........===...............===......................===........................",
+	"................................................................................",
+	".....................f.b..........V.........F...................................",
+	"..P...t.^.r.b.B....#######....c...V....r....F....b..rt.............o.c.o..T..J..",
+	"######################################..########################################",
+	"######################################..########################################",
+]
+
+const LEVEL_3 := [
+	"................................................................................",
+	".........................r.r.r.c................................................",
+	".......................===========..............................................",
+	".............b....................................b.............................",
+	"..........=======..............................=======..........................",
+	".........................===..........===.......................................",
+	"................................................................................",
+	"......===..................................................===..................",
+	".................b...........V........F........b................................",
+	"..P...^.r.^.B...###..c..r....V...^....F...B...###...rt.............o.c.o..T..J..",
+	"######################################..########################################",
+	"######################################..########################################",
+]
+
+const LEVEL_META := [
+	{"name": "1-1 RAINFOREST", "weather": "jungle", "rows": LEVEL, "arena_col": 66},
+	{"name": "1-2 WATERFALL CLIMB", "weather": "rain", "rows": LEVEL_2, "arena_col": 66},
+	{"name": "1-S SNOWY PEAKS", "weather": "snow", "rows": LEVEL_3, "arena_col": 66},
 ]
 
 const INPUT_KEYS := {
@@ -116,6 +144,9 @@ static var intro_played := false
 static var selected_short := "tigey"
 static var selected_long := "ellie"
 static var char_selected := false
+static var current_level := 0
+static var cleared_levels := {}
+static var secret_unlocked := false
 
 var hero: CharacterBody2D
 var bunnies: Array = []
@@ -124,9 +155,11 @@ var crates: Array = []
 var boss: CharacterBody2D = null
 var bones := 0
 var level_w := 0
+var level_h := 144
 var view_h := 144
 var test_invuln := false
 var jessica_free := false
+var weather := "jungle"
 
 var _cells := {}
 var _tiles: Array = []
@@ -135,8 +168,13 @@ var _fire_walls := {}
 var _vine_walls := {}
 var _camera: Camera2D
 var _world_draw: Node2D
+var _bg_sky: Node2D
+var _bg_mountains: Node2D
 var _bg_far: Node2D
 var _bg_clouds: Node2D
+var _weather_draw: Node2D
+var _particles: Array = []
+var _birds: Array = []
 var _follower: Sprite2D
 var _follower_pos := Vector2.ZERO
 var _follower_anim := 0.0
@@ -177,8 +215,11 @@ var _build_label_t := 0.0
 func _ready() -> void:
 	randomize()
 	_setup_input()
+	var meta: Dictionary = LEVEL_META[clampi(current_level, 0, LEVEL_META.size() - 1)]
+	weather = meta.weather
 	_build_background()
-	_parse_level()
+	_parse_level(meta.rows, meta.arena_col)
+	_build_weather()
 	_build_hud()
 	_build_touch_controls()
 	_build_audio()
@@ -202,13 +243,30 @@ func _ready() -> void:
 		if not OS.has_feature("web"):
 			get_tree().create_timer(0.8).timeout.connect(_start_intro)
 	if not boss_checkpoint:
-		_show_banner("TIGEY'S ADVENTURE", "TAP BONES FOR SHOP" if touch else "Z JUMP X ATTACK C SWAP ESC MENU", 4.0)
+		_show_banner(meta.name, "TAP BONES FOR SHOP" if touch else "Z JUMP X ATTACK C SWAP ESC MENU", 4.0)
 	if build_id != "" and not _panel.visible:
 		_build_label_t = 5.0
 	if is_autotest:
 		var t: Node = load("res://scripts/autotest.gd").new()
 		t.set("main", self)
 		add_child(t)
+
+
+func is_level_unlocked(idx: int) -> bool:
+	if idx == 0:
+		return true
+	if idx == 1:
+		return cleared_levels.has(0)
+	if idx == 2:
+		return secret_unlocked or cleared_levels.has(1)
+	return false
+
+
+func start_level(idx: int) -> void:
+	current_level = clampi(idx, 0, LEVEL_META.size() - 1)
+	boss_checkpoint = false
+	get_tree().paused = false
+	get_tree().reload_current_scene()
 
 
 func apply_character_selection(short_id: String, long_id: String) -> void:
@@ -255,6 +313,14 @@ func _setup_input() -> void:
 
 
 func _build_background() -> void:
+	_bg_sky = Node2D.new()
+	_bg_sky.z_index = -12
+	_bg_sky.draw.connect(_draw_sky)
+	add_child(_bg_sky)
+	_bg_mountains = Node2D.new()
+	_bg_mountains.z_index = -11
+	_bg_mountains.draw.connect(_draw_mountains)
+	add_child(_bg_mountains)
 	_bg_far = Node2D.new()
 	_bg_far.z_index = -10
 	_bg_far.draw.connect(_draw_hills)
@@ -263,15 +329,35 @@ func _build_background() -> void:
 	_bg_clouds.z_index = -9
 	_bg_clouds.draw.connect(_draw_clouds)
 	add_child(_bg_clouds)
+	for i in 3:
+		_birds.append({"x": randf_range(0, 320), "y": randf_range(16, 46), "spd": randf_range(12, 22), "phase": randf() * TAU})
 
 
-func _parse_level() -> void:
-	var start := Vector2(40, 112)
-	for row in LEVEL:
+func _build_weather() -> void:
+	_weather_draw = Node2D.new()
+	_weather_draw.z_index = 4
+	_weather_draw.draw.connect(_draw_weather)
+	add_child(_weather_draw)
+	var count := 28 if weather == "rain" else (24 if weather == "snow" else 14)
+	for i in count:
+		_particles.append({
+			"x": randf_range(0, VIEW.x),
+			"y": randf_range(0, VIEW.y),
+			"vx": -18.0 if weather == "rain" else randf_range(-8.0, 8.0),
+			"vy": randf_range(90.0, 130.0) if weather == "rain" else (randf_range(16.0, 28.0) if weather == "snow" else randf_range(10.0, 20.0)),
+			"phase": randf() * TAU,
+		})
+
+
+func _parse_level(rows: Array, arena_col: int) -> void:
+	var start := Vector2(40, (rows.size() - 2) * TILE)
+	level_w = 0
+	for row in rows:
 		level_w = maxi(level_w, row.length())
-	_arena_left = ARENA_COL * TILE
-	for y in LEVEL.size():
-		var row: String = LEVEL[y]
+	level_h = rows.size() * TILE
+	_arena_left = arena_col * TILE
+	for y in rows.size():
+		var row: String = rows[y]
 		for x in level_w:
 			var c := row[x] if x < row.length() else "."
 			var cell := Vector2i(x, y)
@@ -320,7 +406,7 @@ func _parse_level() -> void:
 			t = T_DIRT if _cells.get(Vector2i(cell.x, cell.y - 1), "") == "#" else T_GRASS
 		_tiles.append([cell, t])
 
-	for y in LEVEL.size():
+	for y in rows.size():
 		var x := 0
 		while x < level_w:
 			if _cells.has(Vector2i(x, y)):
@@ -330,8 +416,8 @@ func _parse_level() -> void:
 				_add_wall(Rect2(x0 * TILE, y * TILE, (x - x0) * TILE, TILE))
 			else:
 				x += 1
-	_add_wall(Rect2(-TILE, -VIEW.y, TILE, VIEW.y * 3))
-	_add_wall(Rect2(level_w * TILE, -VIEW.y, TILE, VIEW.y * 3))
+	_add_wall(Rect2(-TILE, -VIEW.y, TILE, level_h + VIEW.y * 2))
+	_add_wall(Rect2(level_w * TILE, -VIEW.y, TILE, level_h + VIEW.y * 2))
 
 	_world_draw = Node2D.new()
 	_world_draw.draw.connect(_draw_tiles)
@@ -954,12 +1040,16 @@ func _finish_boss() -> void:
 func _free_jessica() -> void:
 	jessica_free = true
 	boss_checkpoint = false
+	cleared_levels[current_level] = true
+	if bones >= 5:
+		secret_unlocked = true
 	_cage.visible = false
 	spawn_fx("poof", _cage_pos + Vector2(0, -16))
 	_spawn_debris("debris", _cage_pos + Vector2(0, -16), -1, 5)
 	_won = true
 	hero.controls_locked = true
-	_show_banner("JESSICA IS SAVED!", "", 99.0)
+	var sub := "SECRET ROUTE UNLOCKED!" if secret_unlocked and current_level < 2 else "NEXT LEVEL UNLOCKED!"
+	_show_banner("JESSICA IS SAVED!", sub, 99.0)
 	play_sfx("win")
 	hero.make_leader(selected_short)
 	get_tree().create_timer(15.0).timeout.connect(func():
@@ -973,8 +1063,12 @@ func _sing_to_jessica() -> void:
 	_song_started = true
 	stop_music(0.4)
 	var song := play_voice("oh_jessica", false)
-	_show_banner("OH JESSICA!", "DEMO CLEAR - THANKS!", 99.0)
-	get_tree().create_timer(song + 2.5).timeout.connect(func(): get_tree().reload_current_scene())
+	_show_banner("OH JESSICA!", "RETURNING TO WORLD MAP", 99.0)
+	get_tree().create_timer(song + 2.5).timeout.connect(func():
+		if not ("--autotest" in OS.get_cmdline_user_args()):
+			overlay.open("map")
+		else:
+			get_tree().reload_current_scene())
 
 
 func on_player_fell() -> void:
@@ -1019,7 +1113,7 @@ func _physics_process(_delta: float) -> void:
 func _lock_arena() -> void:
 	_arena_locked = true
 	boss_checkpoint = true
-	_add_wall(Rect2(_arena_left - TILE, -VIEW.y, TILE, VIEW.y * 3))
+	_add_wall(Rect2(_arena_left - TILE, -VIEW.y, TILE, level_h + VIEW.y * 2))
 	play_music(MUSIC_BOSS, true, 2.0)
 	var talk := play_voice("big_beary")
 	_show_banner("BIG TEDDY!", "SAVE JESSICA!", talk)
@@ -1029,7 +1123,7 @@ func _lock_arena() -> void:
 
 
 func _start_at_boss() -> void:
-	hero.position = Vector2(_arena_left + 40.0, (LEVEL.size() - 2) * TILE)
+	hero.position = Vector2(_arena_left + 40.0, level_h - 2 * TILE)
 	hero.last_safe = hero.position
 	_follower_pos = hero.position + Vector2(-16, 0)
 	_lock_arena()
@@ -1064,6 +1158,7 @@ func _process(delta: float) -> void:
 		if _build_label_t <= 0.0:
 			_hud.queue_redraw()
 	_update_camera()
+	_update_weather(delta)
 	_update_follower(delta)
 	_update_jessica(delta)
 	if _banner_t > 0.0:
@@ -1077,14 +1172,48 @@ func _update_camera() -> void:
 		return
 	var min_x := VIEW.x / 2.0 if not _arena_locked else _arena_left + VIEW.x / 2.0
 	var cx := clampf(roundf(hero.position.x), min_x, level_w * TILE - VIEW.x / 2.0)
-	var pos := Vector2(cx, view_h / 2.0)
+	var cy := view_h / 2.0
+	if level_h > VIEW.y:
+		var target_y := roundf(hero.position.y - 24.0)
+		var min_y := VIEW.y / 2.0
+		var max_y := level_h - VIEW.y / 2.0 + (view_h - VIEW.y) / 2.0
+		cy = clampf(target_y + (view_h - VIEW.y) / 2.0, min_y + (view_h - VIEW.y) / 2.0, max_y)
+	var pos := Vector2(cx, cy)
 	if _shake > 0.0:
 		_shake -= get_process_delta_time()
 		pos += Vector2(randi_range(-2, 2), randi_range(-1, 1))
 	_camera.position = pos
 	var left := cx - VIEW.x / 2.0
-	_bg_far.position.x = roundf(left * 0.6)
-	_bg_clouds.position.x = roundf(left * 0.8)
+	var top := cy - view_h / 2.0
+	_bg_sky.position = Vector2(roundf(left * 0.85), roundf(top * 0.9))
+	_bg_mountains.position = Vector2(roundf(left * 0.65), roundf(top * 0.75))
+	_bg_far.position = Vector2(roundf(left * 0.4), roundf(top * 0.5))
+	_bg_clouds.position = Vector2(roundf(left * 0.15), roundf(top * 0.25))
+	if _weather_draw:
+		_weather_draw.position = Vector2(roundf(left), roundf(top))
+
+
+func _update_weather(delta: float) -> void:
+	for b in _birds:
+		b.x += b.spd * delta
+		if b.x > 320.0:
+			b.x = -20.0
+			b.y = randf_range(14, 48)
+	_bg_sky.queue_redraw()
+	if weather == "rain":
+		_bg_mountains.queue_redraw()
+	for p in _particles:
+		var sway := sin(_time * 2.5 + p.phase) * (16.0 if weather == "jungle" else (10.0 if weather == "snow" else 0.0))
+		p.x += (p.vx + sway) * delta
+		p.y += p.vy * delta
+		if p.y > VIEW.y + 4.0:
+			p.y = -4.0
+			p.x = randf_range(0, VIEW.x)
+		if p.x < -8.0:
+			p.x = VIEW.x + 4.0
+		elif p.x > VIEW.x + 8.0:
+			p.x = -4.0
+	_weather_draw.queue_redraw()
 
 
 func _update_follower(delta: float) -> void:
@@ -1138,10 +1267,46 @@ func _update_jessica(delta: float) -> void:
 	_jessica.position.y = _cage_pos.y - 12.0 - (2.0 if _jessica.frame == J_HAPPY[1] else 0.0)
 
 
+# ------------------------------------------------------------------ drawing (4-layer SNES parallax + weather)
+
+func _draw_sky() -> void:
+	var sky_col := Color(0.75, 0.86, 0.94) if weather == "snow" else (Color(0.55, 0.72, 0.78) if weather == "rain" else Color(0.69, 0.88, 0.78))
+	_bg_sky.draw_rect(Rect2(-64, -64, 480, 260), sky_col)
+	var drift := fmod(_time * 4.0, 160.0)
+	for i in 4:
+		var cx := fmod(i * 64.0 + drift, 260.0) - 32.0
+		var cy := 16.0 + (i % 2) * 14.0
+		_bg_sky.draw_rect(Rect2(cx, cy, 24, 6), Color(1, 1, 1, 0.75))
+		_bg_sky.draw_rect(Rect2(cx + 4, cy - 4, 16, 4), Color(1, 1, 1, 0.75))
+	for b in _birds:
+		var wing := -2.0 if int(_time * 6.0 + b.phase) % 2 == 0 else 1.5
+		_bg_sky.draw_line(Vector2(b.x - 3, b.y + wing), Vector2(b.x, b.y), Color(0.15, 0.2, 0.25), 1.0)
+		_bg_sky.draw_line(Vector2(b.x, b.y), Vector2(b.x + 3, b.y + wing), Color(0.15, 0.2, 0.25), 1.0)
+
+
+func _draw_mountains() -> void:
+	var mcol := Color(0.58, 0.68, 0.80) if weather == "snow" else Color(0.35, 0.62, 0.56)
+	var cap := Color(0.95, 0.98, 1.0) if weather == "snow" else Color(0.48, 0.74, 0.62)
+	var x := -128
+	while x < level_w * TILE + 128:
+		var pts := PackedVector2Array([Vector2(x, 128), Vector2(x + 44, 44), Vector2(x + 88, 128)])
+		_bg_mountains.draw_colored_polygon(pts, mcol)
+		var cpts := PackedVector2Array([Vector2(x + 34, 64), Vector2(x + 44, 44), Vector2(x + 54, 64)])
+		_bg_mountains.draw_colored_polygon(cpts, cap)
+		if weather == "rain":
+			# Animated distant waterfall
+			var wx := x + 64
+			_bg_mountains.draw_rect(Rect2(wx, 58, 12, 70), Color(0.35, 0.68, 0.95, 0.8))
+			var fy := int(_time * 40.0) % 10
+			for wy in range(60 + fy, 126, 10):
+				_bg_mountains.draw_rect(Rect2(wx + 2, wy, 8, 3), Color(0.85, 0.95, 1.0, 0.85))
+		x += 88
+
+
 func _draw_hills() -> void:
 	var x := -128
 	while x < level_w * TILE + 128:
-		_bg_far.draw_texture(HILLS_TEX, Vector2(x, 28))
+		_bg_far.draw_texture(HILLS_TEX, Vector2(x, level_h - 116))
 		x += 128
 
 
@@ -1150,6 +1315,17 @@ func _draw_clouds() -> void:
 	while x < level_w * TILE + 128:
 		_bg_clouds.draw_texture(CANOPY_TEX, Vector2(x, 0))
 		x += 128
+
+
+func _draw_weather() -> void:
+	for p in _particles:
+		if weather == "rain":
+			_weather_draw.draw_line(Vector2(p.x, p.y), Vector2(p.x - 2, p.y + 6), Color(0.75, 0.9, 1.0, 0.65), 1.0)
+		elif weather == "snow":
+			_weather_draw.draw_rect(Rect2(p.x, p.y, 2, 2), Color(1, 1, 1, 0.9))
+		else:
+			var col := Color(0.38, 0.72, 0.25, 0.85) if int(p.phase * 10) % 2 == 0 else Color(0.98, 0.92, 0.45, 0.75)
+			_weather_draw.draw_rect(Rect2(p.x, p.y, 2, 1), col)
 
 
 func _draw_tiles() -> void:

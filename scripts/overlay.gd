@@ -1,6 +1,7 @@
 extends Node2D
 ## Full-screen overlays that freeze the game:
 ## - CHARACTER SELECT (at game start): pick 1 Short-Range + 1 Long-Range buddy
+## - WORLD MAP (SMW-style level select with unlockable & secret routes)
 ## - PAUSE MENU (II button, Esc/Tab, gamepad Start, or leaving the web app)
 ## - BONE SHOP (tap the bone counter, P / Enter, or from the pause menu)
 
@@ -18,13 +19,19 @@ const ITEMS := [
 const CARD_Y := [22, 56, 90]
 const CARD_H := 30
 const CLOSE_RECT := Rect2(144, 2, 14, 12)
-const MENU := ["RESUME", "BONE SHOP", "SOUND", "RESTART LEVEL"]
-const MENU_Y := 40
-const MENU_H := 18
+const MENU := ["RESUME", "WORLD MAP", "BONE SHOP", "SOUND", "RESTART LEVEL"]
+const MENU_Y := 32
+const MENU_H := 16
 const START_RECT := Rect2(46, 118, 68, 18)
 
+const MAP_NODES := [
+	{"idx": 0, "code": "1-1", "name": "RAINFOREST", "pos": Vector2(30, 88), "secret": false},
+	{"idx": 1, "code": "1-2", "name": "WATERFALL CLIMB", "pos": Vector2(84, 62), "secret": false},
+	{"idx": 2, "code": "1-S", "name": "SNOWY PEAKS", "pos": Vector2(132, 38), "secret": true},
+]
+
 var main: Node
-var mode := "none"     # none / select / pause / shop
+var mode := "none"     # none / select / map / pause / shop
 var _sel := 0
 var _armed := -1
 var _msg := ""
@@ -32,7 +39,8 @@ var _msg_t := 0.0
 var _opened_t := 0.0
 var _short_idx := 0
 var _long_idx := 0
-var _select_row := 0   # 0 = short-range row, 1 = long-range row
+var _select_row := 0
+var _map_idx := 0
 
 
 func _ready() -> void:
@@ -52,6 +60,8 @@ func open(m: String) -> void:
 		_short_idx = maxi(HeroScript.SHORT_RANGE.find(main.selected_short), 0)
 		_long_idx = maxi(HeroScript.LONG_RANGE.find(main.selected_long), 0)
 		_select_row = 0
+	elif m == "map":
+		_map_idx = main.current_level
 	visible = true
 	get_tree().paused = true
 	if m == "pause":
@@ -75,6 +85,17 @@ func _confirm_select() -> void:
 	var s: String = HeroScript.SHORT_RANGE[_short_idx]
 	var l: String = HeroScript.LONG_RANGE[_long_idx]
 	main.apply_character_selection(s, l)
+	mode = "map"
+	_map_idx = main.current_level
+	_opened_t = 0.2
+	queue_redraw()
+
+
+func _enter_map_level(idx: int) -> void:
+	if not main.is_level_unlocked(idx):
+		_flash("LOCKED! BEAT PREVIOUS LEVEL")
+		return
+	main.start_level(idx)
 	close()
 
 
@@ -113,6 +134,16 @@ func _process(delta: float) -> void:
 				_confirm_select()
 		elif Input.is_action_just_pressed("attack"):
 			_confirm_select()
+		return
+	if mode == "map":
+		if Input.is_action_just_pressed("move_right"):
+			_map_idx = (_map_idx + 1) % MAP_NODES.size()
+			queue_redraw()
+		elif Input.is_action_just_pressed("move_left"):
+			_map_idx = (_map_idx + MAP_NODES.size() - 1) % MAP_NODES.size()
+			queue_redraw()
+		elif Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("attack"):
+			_enter_map_level(_map_idx)
 		return
 	if mode == "pause":
 		if Input.is_action_just_pressed("move_right"):
@@ -161,9 +192,21 @@ func _input(event: InputEvent) -> void:
 		if START_RECT.has_point(at):
 			_confirm_select()
 		return
+	if mode == "map":
+		for n in MAP_NODES:
+			if Rect2(n.pos - Vector2(16, 16), Vector2(32, 32)).has_point(at):
+				if _map_idx == n.idx:
+					_enter_map_level(n.idx)
+				else:
+					_map_idx = n.idx
+					queue_redraw()
+				return
+		if START_RECT.has_point(at):
+			_enter_map_level(_map_idx)
+		return
 	if mode == "pause":
 		for i in MENU.size():
-			if Rect2(24, MENU_Y + i * (MENU_H + 4), 112, MENU_H).has_point(at):
+			if Rect2(24, MENU_Y + i * (MENU_H + 3), 112, MENU_H).has_point(at):
 				_select(i)
 				_menu_pick(i, true)
 				return
@@ -186,6 +229,13 @@ func _menu_pick(i: int, _touch: bool) -> void:
 	match MENU[i]:
 		"RESUME":
 			close()
+		"WORLD MAP":
+			mode = "map"
+			_map_idx = main.current_level
+			_armed = -1
+			_msg = ""
+			main._music.stream_paused = false
+			queue_redraw()
 		"BONE SHOP":
 			mode = "shop"
 			_sel = 0
@@ -258,21 +308,51 @@ func _draw() -> void:
 			PixelFont.draw_centered(self, cid.to_upper(), r.position.x + 23, r.position.y + 27, yellow if i == _long_idx else Color.WHITE)
 		draw_rect(START_RECT, Color(0.2, 0.55, 0.3))
 		draw_rect(START_RECT, yellow, false)
-		PixelFont.draw_centered(self, "START!", 80, 124, Color.WHITE)
+		PixelFont.draw_centered(self, "WORLD MAP", 80, 124, Color.WHITE)
+		return
+	if mode == "map":
+		# SMW-style island backdrop
+		draw_rect(Rect2(6, 18, 148, 94), Color(0.18, 0.42, 0.58))
+		draw_rect(Rect2(14, 26, 132, 78), Color(0.26, 0.58, 0.30))
+		draw_rect(Rect2(104, 24, 42, 32), Color(0.84, 0.90, 0.96))  # snowy peak corner
+		PixelFont.draw_centered(self, "WORLD MAP", 80, 6, yellow)
+		# Paths between nodes
+		draw_line(MAP_NODES[0].pos, MAP_NODES[1].pos, yellow if main.is_level_unlocked(1) else dim, 2.0)
+		draw_line(MAP_NODES[1].pos, MAP_NODES[2].pos, Color(0.55, 0.85, 1.0) if main.is_level_unlocked(2) else Color(0.35, 0.35, 0.45), 2.0)
+		for n in MAP_NODES:
+			var unlocked: bool = main.is_level_unlocked(n.idx)
+			var cleared: bool = main.cleared_levels.has(n.idx)
+			var col := yellow if cleared else (Color(0.9, 0.35, 0.35) if unlocked else Color(0.35, 0.35, 0.45))
+			draw_circle(n.pos, 7.0, Color(0.094, 0.063, 0.125))
+			draw_circle(n.pos, 5.0, col)
+			if n.idx == _map_idx:
+				draw_arc(n.pos, 9.5, 0.0, TAU, 16, Color.WHITE, 1.5)
+				draw_texture_rect_region(HeroScript.TEXTURES[main.selected_short], Rect2(n.pos.x - 14, n.pos.y - 26, 28, 28), Rect2(0, 0, 28, 28))
+			PixelFont.draw_centered(self, n.code, n.pos.x, n.pos.y + 9, Color.WHITE if unlocked else dim)
+		var cur: Dictionary = MAP_NODES[_map_idx]
+		var status := "" if main.is_level_unlocked(cur.idx) else " (LOCKED)"
+		if cur.secret and not main.is_level_unlocked(cur.idx):
+			status = " (SECRET: 5+ BONES)"
+		PixelFont.draw_centered(self, cur.name + status, 80, 104, yellow if main.is_level_unlocked(cur.idx) else dim)
+		draw_rect(START_RECT, Color(0.2, 0.55, 0.3) if main.is_level_unlocked(cur.idx) else Color(0.3, 0.3, 0.35))
+		draw_rect(START_RECT, yellow, false)
+		PixelFont.draw_centered(self, "PLAY!", 80, 124, Color.WHITE)
+		if _msg != "":
+			PixelFont.draw_centered(self, _msg, 80, 137, yellow)
 		return
 	if mode == "pause":
-		PixelFont.draw_centered(self, "PAUSED", 80, 20, yellow)
+		PixelFont.draw_centered(self, "PAUSED", 80, 16, yellow)
 		for i in MENU.size():
-			var y: float = MENU_Y + i * (MENU_H + 4)
+			var y: float = MENU_Y + i * (MENU_H + 3)
 			var label: String = MENU[i]
 			if label == "SOUND":
 				label = "SOUND: " + ("ON" if main.sound_on else "OFF")
 			draw_rect(Rect2(24, y, 112, MENU_H), Color(0.22, 0.2, 0.3))
 			draw_rect(Rect2(24, y, 112, MENU_H), yellow if i == _sel else Color(0.4, 0.38, 0.5), false)
 			var col := Color(1, 0.55, 0.55) if MENU[i] == "RESTART LEVEL" else Color.WHITE
-			PixelFont.draw_centered(self, label, 80, y + 7, col)
+			PixelFont.draw_centered(self, label, 80, y + 6, col)
 		var phint := "TAP TO CHOOSE" if DisplayServer.is_touchscreen_available() or main._force_touch() else "LEFT/RIGHT  A CHOOSE  B RESUME"
-		PixelFont.draw_centered(self, _msg if _msg != "" else phint, 80, 132, yellow if _msg != "" else dim)
+		PixelFont.draw_centered(self, _msg if _msg != "" else phint, 80, 134, yellow if _msg != "" else dim)
 		return
 	PixelFont.draw_text(self, "BONE SHOP", Vector2(8, 7), yellow)
 	draw_texture(BONE_TEX, Vector2(92, 3))
