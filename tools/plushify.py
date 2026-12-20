@@ -14,7 +14,7 @@ SPRITES = ["tigey", "ellie", "tangle", "dozey", "pan", "froggy", "dino", "bunny"
 STITCH_MIN = 5.0   # only shapes at least this thick get visible stitches (keeps tiny sprites clean)
 
 
-def plush(path, stitches=True, frame_seed=0):
+def plush(path, stitches=True, frame_seed=0, knit=False):
     img = cv2.imread(path, cv2.IMREAD_UNCHANGED)
     if img is None or img.ndim != 3 or img.shape[2] != 4:
         raise SystemExit(f"plushify: cannot read RGBA image {path}")
@@ -39,6 +39,10 @@ def plush(path, stitches=True, frame_seed=0):
     rnd = np.sin((xx * 12.9898 + yy * 78.233 + frame_seed) * 1.0) * 43758.5453
     grain = (rnd - np.floor(rnd) - 0.5) * 18.0 + ((xx + yy) % 2) * 4.0
     out = bgr * shade[:, :, None] + grain[:, :, None]
+    if knit:   # Woolly-World style knit: rows of V stitches, 4px wide x 3px tall
+        kx = xx % 4
+        ky = (yy + np.where(kx < 2, kx, 3 - kx)) % 3
+        out = out * np.where(ky == 0, 0.80, np.where(ky == 1, 1.06, 0.97))[:, :, None]
     if stitches:
         seam = (dist >= 1.5) & (dist < 2.5) & (thick >= STITCH_MIN) & (((xx + yy) // 2) % 2 == 0)
         out[seam] = out[seam] * 0.72
@@ -56,7 +60,7 @@ def main():
         p = os.path.join(ASSETS, name + ".png")
         if not os.path.exists(p) or (name in done and not force):
             continue
-        plush(p, stitches=name not in ("debris", "wood_debris", "bone", "golden_bone"), frame_seed=i)
+        plush(p, stitches=name not in ("debris", "wood_debris", "bone", "golden_bone"), frame_seed=i, knit=name.startswith("tiles"))
         done.add(name)
     open(done_path, "w").write("\n".join(sorted(done)) + "\n")
     print("plushified:", len(done), "images")
