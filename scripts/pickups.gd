@@ -161,7 +161,7 @@ func _crate(delta: float) -> void:
 				_sprite.rotation += signf(velocity.x) * 12.0 * delta
 			var d := 1 if velocity.x >= 0.0 else -1
 			var ahead := Vector2(d * 8.0, -8.0)
-			if _t > 0.04 and (main.is_solid_at(position + ahead) or main.crate_hits(body_rect(), d)):
+			if _t > 0.04 and (main.break_block_at(position + ahead) or main.is_solid_at(position + ahead) or main.crate_hits(body_rect(), d)):
 				_smash()
 			elif _t > 0.04 and main.is_solid_at(position + Vector2(0, 1)):
 				if kind == "barrel" and absf(velocity.x) < 1.0:

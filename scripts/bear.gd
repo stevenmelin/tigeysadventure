@@ -14,7 +14,7 @@ const F_JUMP := 5
 const F_HURT := 6
 const F_DIZZY := 7
 
-const MAX_HP := 9
+const MAX_HP := 14   # 1.5x tougher
 const GRAVITY := 700.0
 
 var main: Node

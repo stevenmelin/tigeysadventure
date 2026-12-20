@@ -39,6 +39,25 @@ var main: Node
 var mode := "none"     # none / title / select / map / pause / shop
 var _sel := 0
 var _armed := -1
+## Start Screen: CONTINUE keeps cleared levels / bones / upgrades; NEW GAME wipes them (press twice if a save exists).
+const TITLE_BTNS := [Rect2(10, 104, 68, 18), Rect2(82, 104, 68, 18)]
+const HUDDLE := [["dozey", 34, 74, false], ["pan", 58, 70, false], ["froggy", 94, 70, true], ["dino", 118, 74, true],
+	["tangle", 46, 86, false], ["tigey", 70, 88, false], ["ellie", 92, 88, true]]
+
+
+func _title_choose(i: int) -> void:
+	if i == 1 and main.cleared_levels.size() > 0 and _armed != 1:
+		_armed = 1
+		_flash("PRESS AGAIN: ERASE SAVE?")
+		queue_redraw()
+		return
+	if i == 1:
+		main.new_game()
+	main.play_sfx("buddy_join")
+	_armed = -1
+	mode = "select"
+	_opened_t = 0.2
+	queue_redraw()
 var _msg := ""
 var _msg_t := 0.0
 var _opened_t := 0.0
@@ -108,6 +127,8 @@ func _process(delta: float) -> void:
 	if mode == "none":
 		return
 	_opened_t = maxf(_opened_t - delta, 0.0)
+	if mode == "title":
+		queue_redraw()   # huddle bob
 	if _msg_t > 0.0:
 		_msg_t -= delta
 		if _msg_t <= 0.0:
@@ -116,11 +137,13 @@ func _process(delta: float) -> void:
 	if _opened_t > 0.0:
 		return
 	if mode == "title":
-		if Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("attack") or Input.is_action_just_pressed("pause"):
-			main.play_sfx("buddy_join")
-			mode = "select"
-			_opened_t = 0.2
+		if Input.is_action_just_pressed("move_left") or Input.is_action_just_pressed("move_right"):
+			_sel = 1 - _sel
+			_armed = -1
+			main.play_sfx("swap")
 			queue_redraw()
+		elif Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("attack") or Input.is_action_just_pressed("pause"):
+			_title_choose(_sel)
 		return
 	if mode == "select":
 		if Input.is_action_just_pressed("move_right"):
@@ -189,10 +212,12 @@ func _input(event: InputEvent) -> void:
 		return
 	get_viewport().set_input_as_handled()
 	if mode == "title":
-		main.play_sfx("buddy_join")
-		mode = "select"
-		_opened_t = 0.2
-		queue_redraw()
+		for i in 2:
+			if TITLE_BTNS[i].has_point(at):
+				_sel = i
+				_title_choose(i)
+				return
+		return
 		return
 	if mode == "select":
 		for i in HeroScript.SHORT_RANGE.size():
@@ -313,18 +338,28 @@ func _draw() -> void:
 	var yellow := Color(0.973, 0.847, 0.251)
 	var dim := Color(0.62, 0.6, 0.72)
 	if mode == "title":
-		draw_rect(Rect2(8, 12, 144, 120), Color(0.14, 0.28, 0.24))
-		draw_rect(Rect2(8, 12, 144, 120), yellow, false)
-		PixelFont.draw_centered(self, "TIGEY'S", 80, 22, yellow)
-		PixelFont.draw_centered(self, "ADVENTURE", 80, 32, Color.WHITE)
-		PixelFont.draw_centered(self, "WORLD 1", 80, 44, Color(0.55, 0.9, 0.65))
-		draw_texture_rect_region(HeroScript.TEXTURES[main.selected_short], Rect2(44, 56, 28, 28), Rect2(0, 0, 28, 28))
-		draw_texture_rect_region(HeroScript.TEXTURES[main.selected_long], Rect2(88, 56, 28, 28), Rect2(0, 0, 28, 28))
-		draw_rect(Rect2(34, 96, 92, 18), Color(0.2, 0.55, 0.3))
-		draw_rect(Rect2(34, 96, 92, 18), yellow, false)
-		PixelFont.draw_centered(self, "TAP / PRESS START", 80, 102, Color.WHITE)
+		draw_rect(Rect2(4, 4, 152, 124), Color(0.30, 0.62, 0.48))
+		draw_rect(Rect2(4, 92, 152, 36), Color(0.36, 0.26, 0.18))
+		draw_rect(Rect2(4, 4, 152, 124), yellow, false)
+		PixelFont.draw_centered(self, "TIGEY'S", 80, 10, yellow)
+		PixelFont.draw_centered(self, "ADVENTURE", 80, 20, Color.WHITE)
+		for m in HUDDLE:
+			if not HeroScript.TEXTURES.has(m[0]):
+				continue
+			var bob := 1.0 if int(Time.get_ticks_msec() / 400 + m[1]) % 2 == 0 else 0.0
+			draw_set_transform(Vector2(m[1], m[2] - 28 + bob), 0.0, Vector2(-1, 1) if m[3] else Vector2.ONE)
+			draw_texture_rect_region(HeroScript.TEXTURES[m[0]], Rect2(-14, 0, 28, 28), Rect2(0, 0, 28, 28))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		var labels := ["CONTINUE", "NEW GAME"]
+		for i in 2:
+			var r: Rect2 = TITLE_BTNS[i]
+			draw_rect(r, Color(0.2, 0.55, 0.3) if i == _sel else Color(0.22, 0.2, 0.3))
+			draw_rect(r, yellow if i == _sel else dim, false)
+			PixelFont.draw_centered(self, labels[i], r.get_center().x, r.position.y + 6, Color.WHITE)
+		if _msg != "":
+			PixelFont.draw_centered(self, _msg, 80, 94, yellow)
 		if main.build_id != "":
-			PixelFont.draw_centered(self, "BUILD " + main.build_id.to_upper(), 80, 120, dim)
+			PixelFont.draw_centered(self, "BUILD " + main.build_id.to_upper(), 80, 124, dim)
 		return
 	if mode == "select":
 		PixelFont.draw_centered(self, "CHOOSE 2 BUDDIES", 80, 6, yellow)
