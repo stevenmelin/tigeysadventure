@@ -1316,24 +1316,27 @@ func _process(delta: float) -> void:
 			_hud.queue_redraw()
 
 
+## Zoomed-in camera (DKC / Yoshi feel): heroes fill ~20% of the screen height.
+const CAM_ZOOM := 1.5
+
+
 func _update_camera() -> void:
 	if hero == null:
 		return
-	var min_x := VIEW.x / 2.0 if not _arena_locked else _arena_left + VIEW.x / 2.0
-	var cx := clampf(roundf(hero.position.x), min_x, level_w * TILE - VIEW.x / 2.0)
-	var cy := view_h / 2.0
-	if level_h > VIEW.y:
-		var target_y := roundf(hero.position.y - 24.0)
-		var min_y := VIEW.y / 2.0
-		var max_y := level_h - VIEW.y / 2.0 + (view_h - VIEW.y) / 2.0
-		cy = clampf(target_y + (view_h - VIEW.y) / 2.0, min_y + (view_h - VIEW.y) / 2.0, max_y)
+	_camera.zoom = Vector2(CAM_ZOOM, CAM_ZOOM)
+	var hw := VIEW.x / (2.0 * CAM_ZOOM)
+	var play_h := VIEW.y / CAM_ZOOM            # visible gameplay height (panel sits below on phones)
+	var min_x := hw if not _arena_locked else _arena_left + hw
+	var cx := clampf(roundf(hero.position.x), min_x, maxf(min_x, level_w * TILE - hw))
+	var ty := clampf(roundf(hero.position.y - 18.0 - play_h / 2.0), 0.0, maxf(0.0, level_h - play_h))
+	var cy := ty + view_h / (2.0 * CAM_ZOOM)
 	var pos := Vector2(cx, cy)
 	if _shake > 0.0:
 		_shake -= get_process_delta_time()
 		pos += Vector2(randi_range(-2, 2), randi_range(-1, 1))
 	_camera.position = pos
-	var left := cx - VIEW.x / 2.0
-	var top := cy - view_h / 2.0
+	var left := cx - hw
+	var top := ty
 	_bg_sky.position = Vector2(roundf(left * 0.85), roundf(top * 0.9))
 	_bg_mountains.position = Vector2(roundf(left * 0.65), roundf(top * 0.75))
 	_bg_far.position = Vector2(roundf(left * 0.4), roundf(top * 0.5))
