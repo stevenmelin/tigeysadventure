@@ -14,6 +14,10 @@ const OverlayScript := preload("res://scripts/overlay.gd")
 const TILES_TEX := preload("res://assets/tiles.png")
 const HILLS_TEX := preload("res://assets/hills.png")
 const CANOPY_TEX := preload("res://assets/canopy_top.png")
+const TILES_W2_TEX := preload("res://assets/tiles_w2.png")
+const HILLS_W2_TEX := preload("res://assets/hills_w2.png")
+const CANOPY_W2_TEX := preload("res://assets/canopy_top_w2.png")
+const BUBBLE_TEX := preload("res://assets/bubble.png")
 const BONE_TEX := preload("res://assets/bone.png")
 const BUTTONS_TEX := preload("res://assets/buttons.png")
 const JESSICA_TEX := preload("res://assets/jessica.png")
@@ -39,6 +43,20 @@ const SFX := {
 	"boss_hit": preload("res://audio/sfx/boss_hit.ogg"),
 	"boss_land": preload("res://audio/sfx/boss_land.ogg"),
 	"boss_defeat": preload("res://audio/sfx/boss_defeat.ogg"),
+	"tongue": preload("res://audio/sfx/tongue.ogg"),
+	"frog_hop": preload("res://audio/sfx/frog_hop.ogg"),
+	"pinky_hop": preload("res://audio/sfx/pinky_hop.ogg"),
+	"dino_roar": preload("res://audio/sfx/dino_roar.ogg"),
+	"tail_spin": preload("res://audio/sfx/tail_spin.ogg"),
+	"wing_flap": preload("res://audio/sfx/wing_flap.ogg"),
+	"splash": preload("res://audio/sfx/splash.ogg"),
+	"bubble": preload("res://audio/sfx/bubble.ogg"),
+	"pinky_hurt": preload("res://audio/sfx/pinky_hurt.ogg"),
+	"ground_pound": preload("res://audio/sfx/ground_pound.ogg"),
+	"pounce": preload("res://audio/sfx/pounce.ogg"),
+	"glide": preload("res://audio/sfx/glide.ogg"),
+	"world_enter": preload("res://audio/sfx/world_enter.ogg"),
+	"quack": preload("res://audio/sfx/quack.ogg"),
 }
 # Unique retro pixel pitch signature per playable character (jump, punch/spit, hurt)
 const CHAR_SFX_PITCH := {
@@ -59,6 +77,10 @@ const CHAR_SFX_KEYS := ["jump", "punch", "spit", "hurt"]
 const MUSIC_LEVEL := preload("res://audio/music/level1_sunny_platforming.ogg")
 const MUSIC_BOSS := preload("res://audio/music/boss_the_big_baddie.ogg")
 const MUSIC_VICTORY := preload("res://audio/music/victory_retro.ogg")
+const MUSIC_W2_POND := preload("res://audio/music/w2_lily_pond.ogg")
+const MUSIC_W2_SWAMP := preload("res://audio/music/w2_swamp.ogg")
+const MUSIC_W2_BOSS := preload("res://audio/music/w2_boss_kraken_attack.ogg")
+const MUSIC_WORLD_CLEAR := preload("res://audio/music/world_select_play_time.ogg")
 const MUSIC_DB := -7.0
 const SPEAKER_TEX := preload("res://assets/speaker.png")
 const SPEAKER_FRAME_COUNT := 2
@@ -165,12 +187,40 @@ const LEVEL := [
 	"######################################..########################################",
 ]
 
+# World 2-1: Lily Pond (Pinky bunnies float down on their ears; spike reeds ^)
+const LEVEL_W2_1 := [
+	"................................................................................",
+	"................................................................................",
+	"...............................................................c................",
+	"......................r......................b................===...............",
+	".....................====...................===.................................",
+	"............................###.................................................",
+	"..P..ft..r..b..c.......^..b.###..B..f.....^.....b...r..b.....t....b..r..^...S...",
+	"##################..##################..##################..####################",
+	"##################..##################..##################..####################",
+]
+
+# World 2-2: Quackers' Swamp (boss arena from ARENA_COL)
+const LEVEL_W2_2 := [
+	"................................................................................",
+	"................................................................................",
+	"................................................................................",
+	".........................b......................................................",
+	"........................===.....................................................",
+	"................................................................................",
+	"..P...t..r..b.......c.^.......B...b..f.......r..b...^...b...t.......o.c.o..T..J.",
+	"################..######################..######################################",
+	"################..######################..######################################",
+]
+
 const LEVEL_META := [
 	{"name": "1-1 RAINFOREST", "weather": "jungle", "rows": LEVEL_1, "arena_col": -1},
 	{"name": "1-2 WATERFALL CLIMB", "weather": "rain", "rows": LEVEL_2, "arena_col": -1},
 	{"name": "1-3 VINE CANOPY", "weather": "jungle", "rows": LEVEL_3, "arena_col": -1},
 	{"name": "1-4 EMBER RIDGE", "weather": "snow", "rows": LEVEL_4, "arena_col": -1},
 	{"name": "1-5 BIG TEDDY LAIR", "weather": "jungle", "rows": LEVEL, "arena_col": ARENA_COL},
+	{"name": "2-1 LILY POND", "weather": "pond", "rows": LEVEL_W2_1, "arena_col": -1},
+	{"name": "2-2 QUACKERS SWAMP", "weather": "pond", "rows": LEVEL_W2_2, "arena_col": ARENA_COL},
 ]
 
 const INPUT_KEYS := {
@@ -203,6 +253,8 @@ var view_h := 144
 var test_invuln := false
 var jessica_free := false
 var weather := "jungle"
+var pond := false   # World 2 (Lily Pond theme, Pinky, Quackers)
+var _bubbles: Array = []   # [sprite, velocity] - Quackers' bubble shots
 
 var _cells := {}
 var _tiles: Array = []
@@ -261,8 +313,15 @@ func _ready() -> void:
 	var is_autotest := "--autotest" in OS.get_cmdline_user_args()
 	if is_autotest:
 		current_level = 4
+	for arg in OS.get_cmdline_user_args():   # dev: --level=6 jumps straight to a level
+		if arg.begins_with("--level="):
+			current_level = int(arg.substr(8))
+			title_shown = true
+		if arg == "--boss":
+			boss_checkpoint = true
 	var meta: Dictionary = LEVEL_META[clampi(current_level, 0, LEVEL_META.size() - 1)]
 	weather = meta.weather
+	pond = weather == "pond"
 	_build_background()
 	_parse_level(meta.rows, meta.arena_col)
 	_build_weather()
@@ -275,7 +334,7 @@ func _ready() -> void:
 	if boss_checkpoint and _has_boss_arena:
 		_start_at_boss()
 	else:
-		play_music(MUSIC_LEVEL, true, 3.0)
+		play_music((MUSIC_W2_SWAMP if _has_boss_arena else MUSIC_W2_POND) if pond else MUSIC_LEVEL, true, 3.0)
 	get_tree().root.size_changed.connect(_apply_layout)
 	_apply_layout()
 	var touch := DisplayServer.is_touchscreen_available() or _force_touch()
@@ -293,7 +352,7 @@ func _ready() -> void:
 
 
 func is_level_unlocked(idx: int) -> bool:
-	if idx == 0:
+	if idx == 0 or idx == 5:   # PLAYTEST: World 2 open without beating World 1
 		return true
 	return cleared_levels.has(idx - 1)
 
@@ -516,6 +575,7 @@ func _add_wall(r: Rect2) -> StaticBody2D:
 
 func _spawn_bunny(pos: Vector2) -> void:
 	var b: CharacterBody2D = BunnyScript.new()
+	b.pinky = pond
 	b.main = self
 	b.position = pos
 	b.z_index = 2
@@ -550,6 +610,7 @@ func _spawn_throwable(pos: Vector2, kind: String, state := "idle") -> Node2D:
 
 func _spawn_boss(pos: Vector2) -> void:
 	boss = BearScript.new()
+	boss.duck = pond
 	boss.main = self
 	boss.position = pos
 	boss.z_index = 2
@@ -1070,7 +1131,7 @@ func _drop_barrel_if_needed() -> void:
 func on_boss_defeated() -> void:
 	play_sfx("boss_defeat")
 	stop_music(1.0)
-	_show_banner("BIG TEDDY IS DOWN!", "", 1.8)
+	_show_banner("QUACKERS IS DOWN!" if pond else "BIG TEDDY IS DOWN!", "", 1.8)
 	get_tree().create_timer(1.6).timeout.connect(_finish_boss)
 
 
@@ -1140,17 +1201,45 @@ func _physics_process(_delta: float) -> void:
 			break
 	if boss and is_instance_valid(boss) and boss.alive and boss.active and pr.intersects(boss.body_rect().grow(-2)):
 		hero.take_hit(boss.position.x)
+	_update_bubbles(_delta, pr)
 	if _has_boss_arena and not _arena_locked and hero.position.x > _arena_left + 24.0:
 		_lock_arena()
+
+
+func spawn_bubble(pos: Vector2, dir: int, vy: float) -> void:
+	var s := Sprite2D.new()
+	s.texture = BUBBLE_TEX
+	s.position = pos
+	s.z_index = 4
+	add_child(s)
+	_bubbles.append([s, Vector2(dir * 70.0, vy)])
+	play_sfx("bubble")
+
+
+func _update_bubbles(delta: float, pr: Rect2) -> void:
+	for i in range(_bubbles.size() - 1, -1, -1):
+		var s: Sprite2D = _bubbles[i][0]
+		var v: Vector2 = _bubbles[i][1]
+		v.y = minf(v.y + 120.0 * delta, 60.0)
+		_bubbles[i][1] = v
+		s.position += v * delta
+		var gone := s.position.y > level_h + 16.0 or is_solid_at(s.position) or absf(s.position.x - hero.position.x) > 200.0
+		if not gone and pr.intersects(Rect2(s.position - Vector2(4, 4), Vector2(8, 8))):
+			hero.take_hit(s.position.x)
+			gone = true
+		if gone:
+			spawn_fx("splash", s.position)
+			s.queue_free()
+			_bubbles.remove_at(i)
 
 
 func _lock_arena() -> void:
 	_arena_locked = true
 	boss_checkpoint = true
 	_add_wall(Rect2(_arena_left - TILE, -VIEW.y, TILE, level_h + VIEW.y * 2))
-	play_music(MUSIC_BOSS, true, 2.0)
-	play_sfx("boss_intro")
-	_show_banner("BIG TEDDY!", "SAVE JESSICA!", 2.0)
+	play_music(MUSIC_W2_BOSS if pond else MUSIC_BOSS, true, 2.0)
+	play_sfx("quack" if pond else "boss_intro")
+	_show_banner("QUACKERS!" if pond else "BIG TEDDY!", "SAVE JESSICA AGAIN!" if pond else "SAVE JESSICA!", 2.0)
 	get_tree().create_timer(1.5).timeout.connect(func():
 		if boss and is_instance_valid(boss):
 			boss.activate())
@@ -1286,7 +1375,7 @@ func _update_jessica(delta: float) -> void:
 # ------------------------------------------------------------------ drawing (4-layer SNES parallax + weather)
 
 func _draw_sky() -> void:
-	var sky_col := Color(0.75, 0.86, 0.94) if weather == "snow" else (Color(0.55, 0.72, 0.78) if weather == "rain" else Color(0.69, 0.88, 0.78))
+	var sky_col := Color(0.77, 0.89, 0.93) if pond else Color(0.75, 0.86, 0.94) if weather == "snow" else (Color(0.55, 0.72, 0.78) if weather == "rain" else Color(0.69, 0.88, 0.78))
 	_bg_sky.draw_rect(Rect2(-64, -64, 480, 260), sky_col)
 	var drift := fmod(_time * 4.0, 160.0)
 	for i in 4:
@@ -1321,14 +1410,14 @@ func _draw_mountains() -> void:
 func _draw_hills() -> void:
 	var x := -128
 	while x < level_w * TILE + 128:
-		_bg_far.draw_texture(HILLS_TEX, Vector2(x, level_h - 116))
+		_bg_far.draw_texture(HILLS_W2_TEX if pond else HILLS_TEX, Vector2(x, level_h - 116))
 		x += 128
 
 
 func _draw_clouds() -> void:
 	var x := -128
 	while x < level_w * TILE + 128:
-		_bg_clouds.draw_texture(CANOPY_TEX, Vector2(x, 0))
+		_bg_clouds.draw_texture(CANOPY_W2_TEX if pond else CANOPY_TEX, Vector2(x, 0))
 		x += 128
 
 
@@ -1347,7 +1436,7 @@ func _draw_tiles() -> void:
 	for entry in _tiles:
 		var cell: Vector2i = entry[0]
 		var t: int = entry[1]
-		_world_draw.draw_texture_rect_region(TILES_TEX, Rect2(cell * TILE, Vector2(TILE, TILE)),
+		_world_draw.draw_texture_rect_region(TILES_W2_TEX if pond else TILES_TEX, Rect2(cell * TILE, Vector2(TILE, TILE)),
 			Rect2(t * TILE, 0, TILE, TILE))
 
 

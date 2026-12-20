@@ -9,9 +9,12 @@ const TEXTURES := {
 	"dozey": preload("res://assets/dozey.png"),
 	"ellie": preload("res://assets/ellie.png"),
 	"pan": preload("res://assets/pan.png"),
+	"dino": preload("res://assets/dino.png"),
+	"froggy": preload("res://assets/froggy.png"),
 }
-const SHORT_RANGE := ["tigey", "tangle", "dozey"]
-const LONG_RANGE := ["ellie", "pan"]
+const SHORT_RANGE := ["tigey", "tangle", "dozey", "dino"]
+const LONG_RANGE := ["ellie", "pan", "froggy"]
+const TONGUE_LEN := 52.0
 
 # Unique stats per character:
 # - Tigey: balanced all-rounder
@@ -19,12 +22,17 @@ const LONG_RANGE := ["ellie", "pan"]
 # - Dozey: heavy hitter (slower walk, +1 bonus punch damage)
 # - Ellie: classic water spit (balanced)
 # - Pan: nimble quick-shot panda (faster walk, higher jump, faster projectile)
+# - Dino: TAIL SPIN hits both sides at once
+# - Froggy: long sticky TONGUE (reaches far, no projectile) + highest jump
+# Specials: Tigey POUNCE (attack in mid-air), Ellie EAR GLIDE (hold jump while falling)
 const CHAR_STATS := {
 	"tigey": {"speed": 66.0, "jump": -255.0, "bonus_dmg": 0, "proj_speed": 1.0},
 	"tangle": {"speed": 78.0, "jump": -278.0, "bonus_dmg": 0, "proj_speed": 1.0},
 	"dozey": {"speed": 58.0, "jump": -248.0, "bonus_dmg": 1, "proj_speed": 1.0},
 	"ellie": {"speed": 66.0, "jump": -255.0, "bonus_dmg": 0, "proj_speed": 1.0},
 	"pan": {"speed": 72.0, "jump": -268.0, "bonus_dmg": 0, "proj_speed": 1.35},
+	"dino": {"speed": 60.0, "jump": -250.0, "bonus_dmg": 0, "proj_speed": 1.0},
+	"froggy": {"speed": 64.0, "jump": -310.0, "bonus_dmg": 0, "proj_speed": 1.0},
 }
 
 # Frame indices - all character sheets share this layout. MUST match TIGEY_FRAMES / ELLIE_FRAMES in tools/make_art.py
@@ -113,6 +121,11 @@ func refresh_upgrades() -> void:
 
 
 func _draw_shield() -> void:
+	if leader() == "froggy" and _attack_t >= ATTACK_ACTIVE_FROM and _attack_t <= ATTACK_TIME - 0.06:
+		var k := clampf((_attack_t - ATTACK_ACTIVE_FROM) / 0.1, 0.0, 1.0)
+		var tip := Vector2(facing * (6.0 + TONGUE_LEN * k), -14.0)
+		_shield_fx.draw_line(Vector2(facing * 6.0, -14.0), tip, Color(0.94, 0.42, 0.55), 2.0)
+		_shield_fx.draw_circle(tip, 2.0, Color(0.94, 0.42, 0.55))
 	if member_hp.get(leader(), 1) > 1:
 		_shield_fx.draw_arc(Vector2(0, -12), 13.0, 0.0, TAU, 20, Color(0.55, 0.8, 1.0, 0.75), 1.0)
 
@@ -161,7 +174,8 @@ func _physics_process(delta: float) -> void:
 	else:
 		_jump_buffer -= delta
 
-	velocity.y = minf(velocity.y + GRAVITY * delta, MAX_FALL)
+	var glide: bool = leader() == "ellie" and not controls_locked and not dead and Input.is_action_pressed("jump") and velocity.y > 0.0 and carrying == null
+	velocity.y = minf(velocity.y + GRAVITY * delta, 55.0 if glide else MAX_FALL)
 
 	if _hurt_t > 0.0:
 		_hurt_t -= delta
@@ -236,12 +250,30 @@ func _on_attack_pressed() -> void:
 	_attack_t = 0.0
 	_attack_done = false
 	_lunged = false
-	main.play_sfx("punch" if is_short_range(leader()) else "spit")
+	match leader():
+		"dino": main.play_sfx("tail_spin")
+		"froggy": main.play_sfx("tongue")
+		_: main.play_sfx("punch" if is_short_range(leader()) else "spit")
+	if leader() == "tigey" and not is_on_floor():
+		velocity = Vector2(facing * 150.0, -70.0)   # pounce
+		main.play_sfx("pounce")
 
 
 func _update_attack(delta: float) -> void:
 	_attack_t += delta
-	if is_short_range(leader()):
+	_shield_fx.queue_redraw()
+	if leader() == "froggy":
+		if _attack_t >= ATTACK_ACTIVE_FROM and _attack_t <= ATTACK_ACTIVE_TO + 0.04 and not _attack_done:
+			var r := Rect2(position.x + (6.0 if facing > 0 else -6.0 - TONGUE_LEN), position.y - 16.0, TONGUE_LEN, 8.0)
+			if main.resolve_punch(r, facing):
+				_attack_done = true
+	elif leader() == "dino":
+		if _attack_t >= ATTACK_ACTIVE_FROM and _attack_t <= ATTACK_ACTIVE_TO and not _attack_done:
+			var hit_r: bool = main.resolve_punch(Rect2(position.x + 2.0, position.y - 16.0, 20.0, 16.0), 1)
+			var hit_l: bool = main.resolve_punch(Rect2(position.x - 22.0, position.y - 16.0, 20.0, 16.0), -1)
+			if hit_r or hit_l:
+				_attack_done = true
+	elif is_short_range(leader()):
 		if _attack_t >= ATTACK_ACTIVE_FROM and not _lunged:
 			_lunged = true
 			if is_on_floor():
@@ -255,6 +287,7 @@ func _update_attack(delta: float) -> void:
 			main.spawn_water(position + Vector2(facing * 12, -13), facing)
 	if _attack_t >= ATTACK_TIME:
 		_attack_t = -1.0
+		_shield_fx.queue_redraw()
 
 
 func _try_swap() -> void:
@@ -357,4 +390,4 @@ func _animate(delta: float) -> void:
 	else:
 		f = F_IDLE[int(_anim_t * 1.6) % F_IDLE.size()]
 	_sprite.frame = f
-	_sprite.flip_h = facing < 0
+	_sprite.flip_h = (facing < 0) != (leader() == "dino" and is_attacking() and int(_attack_t * 20.0) % 2 == 0)

@@ -4,6 +4,7 @@ extends CharacterBody2D
 ## 9 hits to defeat (punch, water, thrown objects; upgrades hit for 2). Touching him costs the leader. Node origin = bottom-centre.
 
 const TEX := preload("res://assets/bear.png")
+const DUCK_TEX := preload("res://assets/quackers.png")   # World 2 boss: flutters down slowly and spits bubbles
 # MUST match BEAR_FRAMES in tools/make_art.py
 const FRAME_COUNT := 8
 const F_IDLE := [0, 1]
@@ -17,6 +18,7 @@ const MAX_HP := 9
 const GRAVITY := 700.0
 
 var main: Node
+var duck := false
 var hp := MAX_HP
 var active := false
 var alive := true
@@ -40,7 +42,7 @@ func _ready() -> void:
 	cs.position = Vector2(0, -17)
 	add_child(cs)
 	_sprite = Sprite2D.new()
-	_sprite.texture = TEX
+	_sprite.texture = DUCK_TEX if duck else TEX
 	_sprite.hframes = FRAME_COUNT
 	_sprite.position = Vector2(0, -25)   # 48x52 frame; feet outline on row 49
 	add_child(_sprite)
@@ -80,7 +82,7 @@ func hit(dir: int, dmg := 1) -> bool:
 
 
 func _physics_process(delta: float) -> void:
-	velocity.y = minf(velocity.y + GRAVITY * delta, 320.0)
+	velocity.y = minf(velocity.y + GRAVITY * delta, 90.0 if duck and state == "air" else 320.0)
 	_invuln = maxf(_invuln - delta, 0.0)
 	var hero = main.hero
 	var dx: float = hero.position.x - position.x
@@ -100,7 +102,9 @@ func _physics_process(delta: float) -> void:
 			if _t <= 0.0:
 				state = "air"
 				_airborne = false
-				velocity = Vector2(clampf(dx / 1.0, -95.0, 95.0), -340.0)   # higher, slower leap = easier to dodge under
+				velocity = Vector2(clampf(dx / 1.0, -95.0, 95.0), -340.0)
+				if duck:
+					main.play_sfx("wing_flap")   # higher, slower leap = easier to dodge under
 		"air":
 			if not is_on_floor():
 				_airborne = true
@@ -109,6 +113,10 @@ func _physics_process(delta: float) -> void:
 				_t = 0.45 if enraged() else 0.75
 				velocity.x = 0.0
 				main.on_boss_landed(position)
+				if duck:
+					main.play_sfx("quack")
+					for i in (3 if enraged() else 2):
+						main.spawn_bubble(position + Vector2(facing * 18, -30), facing, -40.0 - i * 45.0)
 		"rest":
 			velocity.x = move_toward(velocity.x, 0.0, 600.0 * delta)
 			_t -= delta

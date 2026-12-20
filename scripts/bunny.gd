@@ -3,6 +3,7 @@ extends CharacterBody2D
 ## Two punches to defeat. Touching it hurts Tigey. Node origin = bottom-centre.
 
 const TEX := preload("res://assets/bunny.png")
+const PINKY_TEX := preload("res://assets/pinky.png")   # World 2: floppy-eared bunny that floats down on its ears
 
 # Frame indices in assets/bunny.png - MUST match BUNNY_FRAMES in tools/make_art.py
 const FRAME_COUNT := 5
@@ -18,6 +19,7 @@ const NOTICE_X := 64.0
 const NOTICE_Y := 32.0
 
 var main: Node
+var pinky := false
 var home_x := 0.0
 var dir := -1
 var hp := MAX_HP
@@ -43,7 +45,7 @@ func _ready() -> void:
 	cs.position = Vector2(0, -6)
 	add_child(cs)
 	_sprite = Sprite2D.new()
-	_sprite.texture = TEX
+	_sprite.texture = PINKY_TEX if pinky else TEX
 	_sprite.hframes = FRAME_COUNT
 	_sprite.position = Vector2(0, -12)
 	add_child(_sprite)
@@ -67,7 +69,7 @@ func hit(from_dir: int, dmg := 1) -> bool:
 func _physics_process(delta: float) -> void:
 	if not alive:
 		return
-	velocity.y = minf(velocity.y + GRAVITY * delta, 260.0)
+	velocity.y = minf(velocity.y + GRAVITY * delta, 50.0 if pinky and not is_on_floor() and velocity.y > 0.0 else 260.0)
 	var p = main.hero
 	var dx: float = p.position.x - position.x
 	_angry = absf(dx) < NOTICE_X and absf(p.position.y - position.y) < NOTICE_Y and not p.dead
@@ -112,6 +114,11 @@ func _choose_dir(dx: float) -> void:
 
 
 func _hop() -> void:
+	if pinky:
+		main.play_sfx("pinky_hop")
+		velocity = Vector2(dir * (55.0 if _angry else 30.0), -230.0 if _angry else -170.0)
+		_wait = 0.5 if _angry else 1.0
+		return
 	if _angry:
 		velocity = Vector2(dir * 62.0, -170.0)
 		_wait = 0.35

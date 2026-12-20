@@ -31,6 +31,8 @@ const MAP_NODES := [
 	{"idx": 2, "code": "1-3", "name": "VINE CANOPY", "pos": Vector2(82, 82), "boss": false},
 	{"idx": 3, "code": "1-4", "name": "EMBER RIDGE", "pos": Vector2(110, 58), "boss": false},
 	{"idx": 4, "code": "1-5", "name": "BIG TEDDY LAIR", "pos": Vector2(138, 40), "boss": true},
+	{"idx": 5, "code": "2-1", "name": "LILY POND", "pos": Vector2(36, 80), "boss": false},
+	{"idx": 6, "code": "2-2", "name": "QUACKERS SWAMP", "pos": Vector2(118, 50), "boss": true},
 ]
 
 var main: Node
@@ -194,13 +196,13 @@ func _input(event: InputEvent) -> void:
 		return
 	if mode == "select":
 		for i in HeroScript.SHORT_RANGE.size():
-			if Rect2(10 + i * 48, 28, 44, 34).has_point(at):
+			if Rect2(6 + i * 37, 28, 35, 34).has_point(at):
 				_short_idx = i
 				_select_row = 0
 				queue_redraw()
 				return
 		for i in HeroScript.LONG_RANGE.size():
-			if Rect2(32 + i * 52, 78, 46, 34).has_point(at):
+			if Rect2(6 + i * 50, 78, 47, 34).has_point(at):
 				_long_idx = i
 				_select_row = 1
 				queue_redraw()
@@ -209,7 +211,13 @@ func _input(event: InputEvent) -> void:
 			_confirm_select()
 		return
 	if mode == "map":
+		if Rect2(112, 0, 48, 18).has_point(at):   # world switch tab
+			_map_idx = 5 if MAP_NODES[_map_idx].code.begins_with("1") else 0
+			queue_redraw()
+			return
 		for n in MAP_NODES:
+			if n.code.substr(0, 1) != MAP_NODES[_map_idx].code.substr(0, 1):
+				continue
 			if Rect2(n.pos - Vector2(14, 14), Vector2(28, 28)).has_point(at):
 				if _map_idx == n.idx:
 					_enter_map_level(n.idx)
@@ -323,15 +331,15 @@ func _draw() -> void:
 		PixelFont.draw_centered(self, "1 SHORT RANGE (PUNCH)", 80, 19, yellow if _select_row == 0 else dim)
 		for i in HeroScript.SHORT_RANGE.size():
 			var cid: String = HeroScript.SHORT_RANGE[i]
-			var r := Rect2(10 + i * 48, 28, 44, 34)
+			var r := Rect2(6 + i * 37, 28, 35, 34)
 			draw_rect(r, Color(0.22, 0.2, 0.3))
 			draw_rect(r, yellow if i == _short_idx else Color(0.4, 0.38, 0.5), false)
-			draw_texture_rect_region(HeroScript.TEXTURES[cid], Rect2(r.position.x + 8, r.position.y + 1, 28, 28), Rect2(0, 0, 28, 28))
-			PixelFont.draw_centered(self, cid.to_upper(), r.position.x + 22, r.position.y + 27, yellow if i == _short_idx else Color.WHITE)
+			draw_texture_rect_region(HeroScript.TEXTURES[cid], Rect2(r.position.x + 3, r.position.y + 1, 28, 28), Rect2(0, 0, 28, 28))
+			PixelFont.draw_centered(self, cid.to_upper(), r.position.x + 17, r.position.y + 27, yellow if i == _short_idx else Color.WHITE)
 		PixelFont.draw_centered(self, "1 LONG RANGE (SPIT)", 80, 69, yellow if _select_row == 1 else dim)
 		for i in HeroScript.LONG_RANGE.size():
 			var cid: String = HeroScript.LONG_RANGE[i]
-			var r := Rect2(32 + i * 52, 78, 46, 34)
+			var r := Rect2(6 + i * 50, 78, 47, 34)
 			draw_rect(r, Color(0.22, 0.2, 0.3))
 			draw_rect(r, yellow if i == _long_idx else Color(0.4, 0.38, 0.5), false)
 			draw_texture_rect_region(HeroScript.TEXTURES[cid], Rect2(r.position.x + 9, r.position.y + 1, 28, 28), Rect2(0, 0, 28, 28))
@@ -344,10 +352,19 @@ func _draw() -> void:
 		draw_rect(Rect2(6, 18, 148, 94), Color(0.18, 0.42, 0.58))
 		draw_rect(Rect2(12, 24, 136, 80), Color(0.26, 0.58, 0.30))
 		draw_rect(Rect2(114, 24, 34, 34), Color(0.45, 0.25, 0.25))  # boss fortress corner
-		PixelFont.draw_centered(self, "WORLD 1 MAP", 80, 6, yellow)
+		var wcur: String = MAP_NODES[_map_idx].code.substr(0, 1)
+		if wcur == "2":
+			draw_rect(Rect2(12, 24, 136, 80), Color(0.30, 0.62, 0.70))
+		PixelFont.draw_centered(self, "WORLD %s MAP" % wcur, 80, 6, yellow)
+		draw_rect(Rect2(114, 2, 44, 13), Color(0.2, 0.55, 0.3))
+		PixelFont.draw_centered(self, "WORLD 2" if wcur == "1" else "WORLD 1", 136, 5, Color.WHITE)
 		for i in MAP_NODES.size() - 1:
+			if MAP_NODES[i].code.substr(0, 1) != wcur or MAP_NODES[i + 1].code.substr(0, 1) != wcur:
+				continue
 			draw_line(MAP_NODES[i].pos, MAP_NODES[i + 1].pos, yellow if main.is_level_unlocked(i + 1) else dim, 2.0)
 		for n in MAP_NODES:
+			if n.code.substr(0, 1) != wcur:
+				continue
 			var unlocked: bool = main.is_level_unlocked(n.idx)
 			var cleared: bool = main.cleared_levels.has(n.idx)
 			var col := yellow if cleared else (Color(0.95, 0.3, 0.3) if n.boss and unlocked else (Color(0.9, 0.45, 0.35) if unlocked else Color(0.35, 0.35, 0.45)))
