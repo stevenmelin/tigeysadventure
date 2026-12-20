@@ -14,6 +14,10 @@ const OverlayScript := preload("res://scripts/overlay.gd")
 const TILES_TEX := preload("res://assets/tiles.png")
 const HILLS_TEX := preload("res://assets/hills.png")
 const CANOPY_TEX := preload("res://assets/canopy_top.png")   # hanging leaves + vines (near parallax)
+const TILES_W2_TEX := preload("res://assets/tiles_w2.png")
+const HILLS_W2_TEX := preload("res://assets/hills_w2.png")
+const CANOPY_W2_TEX := preload("res://assets/canopy_top_w2.png")
+const BUBBLE_TEX := preload("res://assets/bubble.png")
 const BONE_TEX := preload("res://assets/bone.png")
 const BUTTONS_TEX := preload("res://assets/buttons.png")
 const JESSICA_TEX := preload("res://assets/jessica.png")
@@ -40,10 +44,29 @@ const SFX := {
 	"boss_hit": preload("res://audio/sfx/boss_hit.ogg"),
 	"boss_land": preload("res://audio/sfx/boss_land.ogg"),
 	"boss_defeat": preload("res://audio/sfx/boss_defeat.ogg"),
+	"tongue": preload("res://audio/sfx/tongue.ogg"),
+	"frog_hop": preload("res://audio/sfx/frog_hop.ogg"),
+	"pinky_hop": preload("res://audio/sfx/pinky_hop.ogg"),
+	"dino_roar": preload("res://audio/sfx/dino_roar.ogg"),
+	"tail_spin": preload("res://audio/sfx/tail_spin.ogg"),
+	"wing_flap": preload("res://audio/sfx/wing_flap.ogg"),
+	"splash": preload("res://audio/sfx/splash.ogg"),
+	"bubble": preload("res://audio/sfx/bubble.ogg"),
+	"pinky_hurt": preload("res://audio/sfx/pinky_hurt.ogg"),
+	"ground_pound": preload("res://audio/sfx/ground_pound.ogg"),
+	"pounce": preload("res://audio/sfx/pounce.ogg"),
+	"glide": preload("res://audio/sfx/glide.ogg"),
+	"world_enter": preload("res://audio/sfx/world_enter.ogg"),
+	"quack": preload("res://audio/sfx/quack.ogg"),
 }
 const MUSIC_LEVEL := preload("res://audio/music/level1_sunny_platforming.ogg")
 const MUSIC_BOSS := preload("res://audio/music/boss_the_big_baddie.ogg")
 const MUSIC_VICTORY := preload("res://audio/music/victory_retro.ogg")
+const MUSIC_W2_POND := preload("res://audio/music/w2_lily_pond.ogg")
+const MUSIC_W2_SWAMP := preload("res://audio/music/w2_swamp.ogg")
+const MUSIC_W2_BOSS := preload("res://audio/music/w2_boss_kraken_attack.ogg")
+const MUSIC_WORLD_CLEAR := preload("res://audio/music/world_select_play_time.ogg")
+const W2_SWAMP_COL := 44   # music switches from Lily Pond to Swamp here
 const MUSIC_DB := -7.0     # music sits under the SFX
 const DUCK_DB := -14.0     # music dips this much while a voice plays
 # Voices recorded by Steven and his kids (pitch-shifted per character). See audio/SOURCES_voice.txt
@@ -100,6 +123,20 @@ const LEVEL := [
 	"######################################..########################################",
 ]
 
+const ARENA_COL_W2 := 82
+## World 2: Lily Pond (Pinky bunnies, Quackers boss). Same legend as LEVEL; `b` spawns Pinky here.
+const LEVEL_W2 := [
+	"................................................................................................",
+	"................................................................................................",
+	".....................................................................c..........................",
+	"........................r............................b..............===.........................",
+	".......................====.........................===.........................................",
+	"........................................###.....................................................",
+	"..P..ft.r...b...c.......t.r...b....B...f###.....t.b....r..b.f......c....b...t.r.....o.c.o..T..J.",
+	"####################..#######################..################..###############################",
+	"####################..#######################..################..###############################",
+]
+
 const INPUT_KEYS := {
 	"move_left": [KEY_LEFT, KEY_A],
 	"move_right": [KEY_RIGHT, KEY_D],
@@ -115,6 +152,15 @@ const INPUT_KEYS := {
 static var boss_checkpoint := false
 ## The Tigey + Ellie intro voices play once per visit, not after every death.
 static var intro_played := false
+## 1 = Rainforest (Big Teddy), 2 = Lily Pond (Quackers). Survives reloads.
+static var world := 1
+
+var level_rows: Array = LEVEL
+var _tiles_tex: Texture2D = TILES_TEX
+var _hills_tex: Texture2D = HILLS_TEX
+var _canopy_tex: Texture2D = CANOPY_TEX
+var _bubbles: Array = []   # [sprite, velocity] - Quackers' bubble shots
+var _swamp_music := false
 
 var hero: CharacterBody2D
 var bunnies: Array = []
@@ -172,6 +218,16 @@ var _build_label_t := 0.0
 
 func _ready() -> void:
 	randomize()
+	if "--world2" in OS.get_cmdline_user_args():
+		world = 2
+		if "--boss" in OS.get_cmdline_user_args():
+			boss_checkpoint = true
+	if world == 2:
+		level_rows = LEVEL_W2
+		_tiles_tex = TILES_W2_TEX
+		_hills_tex = HILLS_W2_TEX
+		_canopy_tex = CANOPY_W2_TEX
+	RenderingServer.set_default_clear_color(Color8(196, 228, 236) if world == 2 else Color8(176, 224, 200))
 	_setup_input()
 	_build_background()
 	_parse_level()
@@ -185,7 +241,7 @@ func _ready() -> void:
 	if boss_checkpoint:
 		_start_at_boss()
 	else:
-		play_music(MUSIC_LEVEL, true, 3.0)
+		play_music(MUSIC_W2_POND if world == 2 else MUSIC_LEVEL, true, 3.0)
 	get_tree().root.size_changed.connect(_apply_layout)
 	_apply_layout()
 	var touch := DisplayServer.is_touchscreen_available() or _force_touch()
@@ -194,7 +250,10 @@ func _ready() -> void:
 		_intro_pending = true
 		if not OS.has_feature("web"):
 			get_tree().create_timer(0.8).timeout.connect(_start_intro)   # web waits for the first tap (audio unlock)
-	if not boss_checkpoint:
+	if not boss_checkpoint and world == 2:
+		_show_banner("WORLD 2: LILY POND", "FROGGY AND DINO JOIN!", 4.0)
+		play_sfx("world_enter")
+	elif not boss_checkpoint:
 		_show_banner("TIGEY'S ADVENTURE", "TAP BONES FOR SHOP" if touch else "Z JUMP X ATTACK C SWAP ESC MENU", 4.0)
 	if build_id != "" and not _panel.visible:
 		_build_label_t = 5.0
@@ -245,11 +304,11 @@ func _build_background() -> void:
 
 func _parse_level() -> void:
 	var start := Vector2(40, 112)
-	for row in LEVEL:
+	for row in level_rows:
 		level_w = maxi(level_w, row.length())
-	_arena_left = ARENA_COL * TILE
-	for y in LEVEL.size():
-		var row: String = LEVEL[y]
+	_arena_left = (ARENA_COL_W2 if world == 2 else ARENA_COL) * TILE
+	for y in level_rows.size():
+		var row: String = level_rows[y]
 		for x in level_w:
 			var c := row[x] if x < row.length() else "."
 			var cell := Vector2i(x, y)
@@ -289,7 +348,7 @@ func _parse_level() -> void:
 			t = T_DIRT if _cells.get(Vector2i(cell.x, cell.y - 1), "") == "#" else T_GRASS
 		_tiles.append([cell, t])
 
-	for y in LEVEL.size():
+	for y in level_rows.size():
 		var x := 0
 		while x < level_w:
 			if _cells.has(Vector2i(x, y)):
@@ -329,6 +388,10 @@ func _parse_level() -> void:
 	hero.position = start
 	hero.z_index = 3
 	add_child(hero)
+	if world == 2:
+		hero.join("froggy")
+		hero.join("dino")
+		hero.make_leader("froggy")
 	hero.refresh_upgrades()
 	_follower_pos = start + Vector2(-16, 0)
 
@@ -356,6 +419,7 @@ func _add_wall(r: Rect2) -> StaticBody2D:
 func _spawn_bunny(pos: Vector2) -> void:
 	var b: CharacterBody2D = BunnyScript.new()
 	b.main = self
+	b.pinky = world == 2
 	b.position = pos
 	b.z_index = 2
 	bunnies.append(b)
@@ -391,6 +455,7 @@ func _spawn_throwable(pos: Vector2, kind: String, state := "idle") -> Node2D:
 func _spawn_boss(pos: Vector2) -> void:
 	boss = BearScript.new()
 	boss.main = self
+	boss.duck = world == 2
 	boss.position = pos
 	boss.z_index = 2
 	add_child(boss)
@@ -846,8 +911,12 @@ func on_crate_smashed(c: Node) -> void:
 	_spawn_debris("wood", c.position + Vector2(0, -8), 1, 4)
 	spawn_fx("poof", c.position + Vector2(0, -8))
 	play_sfx("crate_break")
-	if c.kind == "crate" and hero.party.size() < 2 and not hero.dead:
-		var missing := "ellie" if hero.leader() == "tigey" else "tigey"
+	if c.kind == "crate" and hero.party.size() < _team().size() and not hero.dead:
+		var missing := ""
+		for m in _team():
+			if not hero.party.has(m):
+				missing = m
+				break
 		hero.join(missing)
 		_follower_pos = c.position
 		play_sfx("buddy_join")
@@ -905,7 +974,7 @@ func _drop_barrel_if_needed() -> void:
 func on_boss_defeated() -> void:
 	play_sfx("boss_defeat")
 	stop_music(1.0)
-	_show_banner("BIG TEDDY IS DOWN!", "", 1.8)
+	_show_banner("QUACKERS IS DOWN!" if world == 2 else "BIG TEDDY IS DOWN!", "", 1.8)
 	get_tree().create_timer(1.6).timeout.connect(_finish_boss)
 
 
@@ -940,8 +1009,57 @@ func _sing_to_jessica() -> void:
 	_song_started = true
 	stop_music(0.4)
 	var song := play_voice("oh_jessica", false)
-	_show_banner("OH JESSICA!", "DEMO CLEAR - THANKS!", 99.0)
-	get_tree().create_timer(song + 2.5).timeout.connect(func(): get_tree().reload_current_scene())
+	_show_banner("OH JESSICA!", "WORLD %d CLEAR!" % world, 99.0)
+	get_tree().create_timer(song + 2.5).timeout.connect(_after_song)
+
+
+## The party for this world (World 2 adds Froggy + Dino).
+func _team() -> Array:
+	return HeroScript.ALL_MEMBERS if world == 2 else ["tigey", "ellie"]
+
+
+## After the "Oh Jessica" song: World 1 leads into World 2; World 2 plays the clear tune, then back to World 1.
+func _after_song() -> void:
+	if world == 1:
+		go_to_world(2)
+		return
+	play_music(MUSIC_WORLD_CLEAR, true, 1.0)
+	_show_banner("YOU BEAT WORLD 2!", "MORE WORLDS SOON", 99.0)
+	get_tree().create_timer(9.0).timeout.connect(func(): go_to_world(1))
+
+
+func go_to_world(n: int) -> void:
+	world = n
+	boss_checkpoint = false
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
+func spawn_bubble(pos: Vector2, dir: int, vy: float) -> void:
+	var s := Sprite2D.new()
+	s.texture = BUBBLE_TEX
+	s.position = pos
+	s.z_index = 4
+	add_child(s)
+	_bubbles.append([s, Vector2(dir * 70.0, vy)])
+	play_sfx("bubble")
+
+
+func _update_bubbles(delta: float, pr: Rect2) -> void:
+	for i in range(_bubbles.size() - 1, -1, -1):
+		var s: Sprite2D = _bubbles[i][0]
+		var v: Vector2 = _bubbles[i][1]
+		v.y = minf(v.y + 120.0 * delta, 60.0)
+		_bubbles[i][1] = v
+		s.position += v * delta
+		var gone := s.position.y > VIEW.y + 16.0 or is_solid_at(s.position) or absf(s.position.x - hero.position.x) > 200.0
+		if not gone and pr.intersects(Rect2(s.position - Vector2(4, 4), Vector2(8, 8))):
+			hero.take_hit(s.position.x)
+			gone = true
+		if gone:
+			spawn_fx("splash", s.position)
+			s.queue_free()
+			_bubbles.remove_at(i)
 
 
 func on_player_fell() -> void:
@@ -979,15 +1097,25 @@ func _physics_process(_delta: float) -> void:
 		hero.take_hit(boss.position.x)
 	if not _arena_locked and hero.position.x > _arena_left + 24.0:
 		_lock_arena()
+	if world == 2 and not _swamp_music and not _arena_locked and hero.position.x > W2_SWAMP_COL * TILE:
+		_swamp_music = true
+		play_music(MUSIC_W2_SWAMP, true, 2.0)
+		_show_banner("THE SWAMP", "", 1.5)
+	_update_bubbles(_delta, pr)
 
 
 func _lock_arena() -> void:
 	_arena_locked = true
 	boss_checkpoint = true
 	_add_wall(Rect2(_arena_left - TILE, -VIEW.y, TILE, VIEW.y * 3))
-	play_music(MUSIC_BOSS, true, 2.0)
-	var talk := play_voice("big_beary")
-	_show_banner("BIG TEDDY!", "SAVE JESSICA!", talk)
+	play_music(MUSIC_W2_BOSS if world == 2 else MUSIC_BOSS, true, 2.0)
+	var talk := 2.0
+	if world == 2:
+		play_sfx("quack")
+		_show_banner("QUACKERS!", "SAVE JESSICA AGAIN!", talk)
+	else:
+		talk = play_voice("big_beary")
+		_show_banner("BIG TEDDY!", "SAVE JESSICA!", talk)
 	get_tree().create_timer(maxf(talk, 1.5)).timeout.connect(func():
 		if boss and is_instance_valid(boss):
 			boss.activate())
@@ -995,7 +1123,7 @@ func _lock_arena() -> void:
 
 ## Restart from the boss checkpoint: both buddies, standing at the arena entrance.
 func _start_at_boss() -> void:
-	hero.position = Vector2(_arena_left + 40.0, (LEVEL.size() - 2) * TILE)
+	hero.position = Vector2(_arena_left + 40.0, (level_rows.size() - 2) * TILE)
 	hero.last_safe = hero.position
 	_follower_pos = hero.position + Vector2(-16, 0)
 	_lock_arena()
@@ -1112,14 +1240,14 @@ func _update_jessica(delta: float) -> void:
 func _draw_hills() -> void:
 	var x := -128
 	while x < level_w * TILE + 128:
-		_bg_far.draw_texture(HILLS_TEX, Vector2(x, 28))
+		_bg_far.draw_texture(_hills_tex, Vector2(x, 28))
 		x += 128
 
 
 func _draw_clouds() -> void:
 	var x := -128
 	while x < level_w * TILE + 128:
-		_bg_clouds.draw_texture(CANOPY_TEX, Vector2(x, 0))
+		_bg_clouds.draw_texture(_canopy_tex, Vector2(x, 0))
 		x += 128
 
 
@@ -1127,7 +1255,7 @@ func _draw_tiles() -> void:
 	for entry in _tiles:
 		var cell: Vector2i = entry[0]
 		var t: int = entry[1]
-		_world_draw.draw_texture_rect_region(TILES_TEX, Rect2(cell * TILE, Vector2(TILE, TILE)),
+		_world_draw.draw_texture_rect_region(_tiles_tex, Rect2(cell * TILE, Vector2(TILE, TILE)),
 			Rect2(t * TILE, 0, TILE, TILE))
 
 

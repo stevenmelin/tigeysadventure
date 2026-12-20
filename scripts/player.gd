@@ -8,6 +8,8 @@ extends CharacterBody2D
 const TEXTURES := {
 	"tigey": preload("res://assets/tigey.png"),
 	"ellie": preload("res://assets/ellie.png"),
+	"froggy": preload("res://assets/froggy.png"),
+	"dino": preload("res://assets/dino.png"),
 }
 # Frame indices - both sheets share this layout. MUST match TIGEY_FRAMES / ELLIE_FRAMES in tools/make_art.py
 const FRAME_COUNT := 12
@@ -42,6 +44,10 @@ var dead := false
 var controls_locked := false
 var last_safe := Vector2.ZERO
 var carrying: Node = null
+## Unique moves: Tigey punch + air POUNCE, Ellie water + rock lift + hold-jump EAR GLIDE,
+## Froggy long TONGUE + high jump, Dino TAIL SPIN (hits both sides).
+const ALL_MEMBERS := ["tigey", "ellie", "froggy", "dino"]
+const TONGUE_LEN := 52.0
 var history: Array = []      # recent positions, newest last (follower trails these)
 var member_hp := {"tigey": 1, "ellie": 1}
 var max_hp := 1
@@ -91,6 +97,12 @@ func refresh_upgrades() -> void:
 
 
 func _draw_shield() -> void:
+	if leader() == "froggy" and _attack_t >= ATTACK_ACTIVE_FROM and _attack_t <= ATTACK_TIME - 0.06:
+		var k := clampf((_attack_t - ATTACK_ACTIVE_FROM) / 0.1, 0.0, 1.0)
+		var y := -14.0
+		var end := Vector2(facing * (6.0 + TONGUE_LEN * k), y)
+		_shield_fx.draw_line(Vector2(facing * 6.0, y), end, Color(0.94, 0.42, 0.55), 2.0)
+		_shield_fx.draw_circle(end, 2.0, Color(0.94, 0.42, 0.55))
 	if member_hp.get(leader(), 1) > 1:
 		_shield_fx.draw_arc(Vector2(0, -12), 13.0, 0.0, TAU, 20, Color(0.55, 0.8, 1.0, 0.75), 1.0)
 
@@ -130,7 +142,8 @@ func _physics_process(delta: float) -> void:
 	else:
 		_jump_buffer -= delta
 
-	velocity.y = minf(velocity.y + GRAVITY * delta, MAX_FALL)
+	var glide := leader() == "ellie" and can_act and Input.is_action_pressed("jump") and velocity.y > 0.0 and not carrying
+	velocity.y = minf(velocity.y + GRAVITY * delta, 55.0 if glide else MAX_FALL)
 
 	if _hurt_t > 0.0:
 		_hurt_t -= delta
@@ -151,7 +164,7 @@ func _physics_process(delta: float) -> void:
 			facing = 1 if input_x > 0.0 else -1
 
 		if _jump_buffer > 0.0 and _coyote > 0.0:
-			velocity.y = JUMP_VELOCITY
+			velocity.y = JUMP_VELOCITY * (1.22 if leader() == "froggy" else 1.0)
 			_jump_buffer = 0.0
 			_coyote = 0.0
 			_jump_held = true
@@ -204,12 +217,31 @@ func _on_attack_pressed() -> void:
 	_attack_t = 0.0
 	_attack_done = false
 	_lunged = false
-	main.play_sfx("punch" if leader() == "tigey" else "spit")
+	match leader():
+		"tigey": main.play_sfx("punch")
+		"ellie": main.play_sfx("spit")
+		"froggy": main.play_sfx("tongue")
+		"dino": main.play_sfx("tail_spin")
+	if leader() == "tigey" and not is_on_floor():
+		velocity = Vector2(facing * 150.0, -70.0)   # pounce
+		main.play_sfx("pounce")
 
 
 func _update_attack(delta: float) -> void:
 	_attack_t += delta
-	if leader() == "tigey":
+	_shield_fx.queue_redraw()
+	if leader() == "froggy":
+		if _attack_t >= ATTACK_ACTIVE_FROM and _attack_t <= ATTACK_ACTIVE_TO + 0.04 and not _attack_done:
+			var r := Rect2(position.x + (6.0 if facing > 0 else -6.0 - TONGUE_LEN), position.y - 16.0, TONGUE_LEN, 8.0)
+			if main.resolve_punch(r, facing):
+				_attack_done = true
+	elif leader() == "dino":
+		if _attack_t >= ATTACK_ACTIVE_FROM and _attack_t <= ATTACK_ACTIVE_TO and not _attack_done:
+			var hit_r: bool = main.resolve_punch(Rect2(position.x + 2.0, position.y - 16.0, 20.0, 16.0), 1)
+			var hit_l: bool = main.resolve_punch(Rect2(position.x - 22.0, position.y - 16.0, 20.0, 16.0), -1)
+			if hit_r or hit_l:
+				_attack_done = true
+	elif leader() == "tigey":
 		if _attack_t >= ATTACK_ACTIVE_FROM and not _lunged:
 			_lunged = true
 			if is_on_floor():
@@ -223,12 +255,13 @@ func _update_attack(delta: float) -> void:
 			main.spawn_water(position + Vector2(facing * 12, -13), facing)
 	if _attack_t >= ATTACK_TIME:
 		_attack_t = -1.0
+		_shield_fx.queue_redraw()
 
 
 func _try_swap() -> void:
 	if party.size() < 2 or carrying or is_attacking():
 		return
-	party.reverse()
+	party.push_back(party.pop_front())
 	_refresh_texture()
 	_shield_fx.queue_redraw()
 	main.on_swapped()
@@ -327,4 +360,4 @@ func _animate(delta: float) -> void:
 	else:
 		f = F_IDLE[int(_anim_t * 1.6) % F_IDLE.size()]
 	_sprite.frame = f
-	_sprite.flip_h = facing < 0
+	_sprite.flip_h = (facing < 0) != (leader() == "dino" and is_attacking() and int(_attack_t * 20.0) % 2 == 0)

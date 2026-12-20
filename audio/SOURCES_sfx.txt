@@ -17,3 +17,17 @@ crate_break <- Pixel SFX IV - World & Environment/Environment/Crumble/Environmen
 swap <- Pixel SFX VI - Retro Suite/Retro Movements/Retro Movements 06.wav
 boss_land <- Pixel SFX IV - World & Environment/Movement/Land/Movement - Land 04.wav
 died <- Pixel SFX I - Characters & Creatures/Death/Death 20.wav
+tongue <- Pixel SFX Complete Collection v2.1/Pixel SFX IV - World & Environment/Movement/Slime/Movement - Slime 19.wav
+frog_hop <- Pixel SFX Complete Collection v2.1/Pixel SFX IV - World & Environment/Movement/Bounce/Movement - Bounce 02.wav
+pinky_hop <- Pixel SFX Complete Collection v2.1/Pixel SFX IV - World & Environment/Movement/Bounce/Movement - Bounce 16.wav
+dino_roar <- Pixel SFX Complete Collection v2.1/Pixel SFX I - Characters & Creatures/Creatures/Roars/Creatures - Roars 17.wav
+tail_spin <- Pixel SFX Complete Collection v2.1/Pixel SFX II - Combat & Weapons/Melee/Special/Melee - Special 02.wav
+wing_flap <- Pixel SFX Complete Collection v2.1/Pixel SFX IV - World & Environment/Movement/Dash/Movement - Dash 12.wav
+splash <- Pixel SFX Complete Collection v2.1/Pixel SFX IV - World & Environment/Movement/Drop/Movement - Drop 05.wav
+bubble <- Pixel SFX Complete Collection v2.1/Pixel SFX III - Magic & Machines/Magic Spells/Magic Missile/Magic Spells - Magic Missile 05.wav
+pinky_hurt <- Pixel SFX Complete Collection v2.1/Pixel SFX I - Characters & Creatures/Damage/Enemy/Damage - Enemy 13.wav
+ground_pound <- Pixel SFX Complete Collection v2.1/Pixel SFX IV - World & Environment/Movement/Land/Movement - Land 04.wav
+pounce <- Pixel SFX Complete Collection v2.1/Pixel SFX IV - World & Environment/Movement/Dash/Movement - Dash 18.wav
+glide <- Pixel SFX Complete Collection v2.1/Pixel SFX II - Combat & Weapons/Weapons/Boomerang/Weapons - Boomerang 01.wav
+world_enter <- Pixel SFX Complete Collection v2.1/Pixel SFX III - Magic & Machines/Magic Spells/Teleport/Magic Spells - Teleport 02.wav
+quack <- Pixel SFX I - Characters & Creatures/Dialogue/Dialogue 25.wav (pitched up, band-passed)

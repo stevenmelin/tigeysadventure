@@ -1069,6 +1069,8 @@ def main():
     save(pals_icon().resize((192, 192), Image.NEAREST), "icon.png")
     save(sheet([speaker(f) for f in SPEAKER_FRAMES], 16, 14), "speaker.png")
     save(pause_icon(), "pause.png")
+    import make_art_w2
+    make_art_w2.main()
     print("art written to", OUT)
 
 

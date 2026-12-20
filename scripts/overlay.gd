@@ -18,9 +18,9 @@ const ITEMS := [
 const CARD_Y := [22, 56, 90]
 const CARD_H := 30
 const CLOSE_RECT := Rect2(144, 2, 14, 12)
-const MENU := ["RESUME", "BONE SHOP", "SOUND", "RESTART LEVEL"]
-const MENU_Y := 40
-const MENU_H := 18
+const MENU := ["RESUME", "BONE SHOP", "SOUND", "RESTART LEVEL", "WORLD"]
+const MENU_Y := 30
+const MENU_H := 16
 
 var main: Node
 var mode := "none"     # none / pause / shop
@@ -142,6 +142,8 @@ func _menu_pick(i: int, _touch: bool) -> void:
 		"SOUND":
 			main.toggle_sound()
 			queue_redraw()
+		"WORLD":
+			main.go_to_world(2 if main.world == 1 else 1)
 		"RESTART LEVEL":
 			if _armed == i:
 				main.restart_level()
@@ -189,6 +191,8 @@ func _draw() -> void:
 		for i in MENU.size():
 			var y: float = MENU_Y + i * (MENU_H + 4)
 			var label: String = MENU[i]
+			if label == "WORLD":
+				label = "GO TO WORLD %d" % (2 if main.world == 1 else 1)
 			if label == "SOUND":
 				label = "SOUND: " + ("ON" if main.sound_on else "OFF")
 			draw_rect(Rect2(24, y, 112, MENU_H), Color(0.22, 0.2, 0.3))
