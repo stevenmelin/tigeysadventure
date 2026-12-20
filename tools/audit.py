@@ -262,6 +262,12 @@ else:
 if "variant/thread_support=false" not in read("export_presets.cfg"):
     fail("Web export must keep variant/thread_support=false")
 
+# 'var x := main.foo()' cannot infer a type (main is an untyped Node) -> Parse Error in Godot 4.3
+import re as _re
+for _rel in gd_files():
+    for _n, _line in enumerate(read(_rel).splitlines(), 1):
+        if _re.search(r"var \w+ := main\.\w+\(", _line):
+            fail(f"{_rel}:{_n}: use an explicit type ('var x: bool = main...') - ':=' can't infer from main.*()")
 if problems:
     print(f"AUDIT FAILED - {len(problems)} problem(s):")
     for p in problems: print("  -", p)

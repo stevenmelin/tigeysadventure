@@ -64,6 +64,7 @@ const INVULN_TIME := 1.5
 var main: Node
 var party: Array = ["tigey", "ellie"]
 var facing := 1
+var pushing := false   # set by main while shoving a boulder: strain pose + sweat
 var dead := false
 var controls_locked := false
 var last_safe := Vector2.ZERO
@@ -121,6 +122,12 @@ func refresh_upgrades() -> void:
 
 
 func _draw_shield() -> void:
+	if pushing:   # sweat drops flying off the head
+		var t := fmod(_anim_t * 2.2, 1.0)
+		for k in 3:
+			var tt := fmod(t + k * 0.33, 1.0)
+			var p := Vector2(-facing * (4.0 + tt * 10.0) + (k - 1) * 3.0, -24.0 - sin(tt * PI) * 6.0 + tt * 8.0)
+			_shield_fx.draw_rect(Rect2(p, Vector2(2, 3)), Color(0.55, 0.8, 1.0, 1.0 - tt))
 	if leader() == "froggy" and _attack_t >= ATTACK_ACTIVE_FROM and _attack_t <= ATTACK_TIME - 0.06:
 		var k := clampf((_attack_t - ATTACK_ACTIVE_FROM) / 0.1, 0.0, 1.0)
 		var tip := Vector2(facing * (6.0 + TONGUE_LEN * k), -14.0)
@@ -265,7 +272,8 @@ func _update_attack(delta: float) -> void:
 	if leader() == "froggy":
 		if _attack_t >= ATTACK_ACTIVE_FROM and _attack_t <= ATTACK_ACTIVE_TO + 0.04 and not _attack_done:
 			var r := Rect2(position.x + (6.0 if facing > 0 else -6.0 - TONGUE_LEN), position.y - 16.0, TONGUE_LEN, 8.0)
-			if main.resolve_punch(r, facing):
+			var wet: bool = main.resolve_water(r, facing)   # wet tongue also douses fire walls
+			if main.resolve_punch(r, facing) or wet:
 				_attack_done = true
 	elif leader() == "dino":
 		if _attack_t >= ATTACK_ACTIVE_FROM and _attack_t <= ATTACK_ACTIVE_TO and not _attack_done:
@@ -383,6 +391,8 @@ func _animate(delta: float) -> void:
 			f = F_ATTACK[1]
 		else:
 			f = F_ATTACK[2]
+	elif pushing:
+		f = F_HURT   # eyes squeezed shut, straining
 	elif not is_on_floor():
 		f = F_JUMP if velocity.y < 0.0 else F_FALL
 	elif absf(velocity.x) > 6.0:
@@ -390,4 +400,7 @@ func _animate(delta: float) -> void:
 	else:
 		f = F_IDLE[int(_anim_t * 1.6) % F_IDLE.size()]
 	_sprite.frame = f
+	_sprite.rotation = facing * 0.14 if pushing else 0.0
+	if pushing:
+		_shield_fx.queue_redraw()
 	_sprite.flip_h = (facing < 0) != (leader() == "dino" and is_attacking() and int(_attack_t * 20.0) % 2 == 0)

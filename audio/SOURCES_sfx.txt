@@ -31,3 +31,4 @@ pounce <- Pixel SFX Complete Collection v2.1/Pixel SFX IV - World & Environment/
 glide <- Pixel SFX Complete Collection v2.1/Pixel SFX II - Combat & Weapons/Weapons/Boomerang/Weapons - Boomerang 01.wav
 world_enter <- Pixel SFX Complete Collection v2.1/Pixel SFX III - Magic & Machines/Magic Spells/Teleport/Magic Spells - Teleport 02.wav
 quack <- Pixel SFX I - Characters & Creatures/Dialogue/Dialogue 25.wav (pitched up, band-passed)
+rock_push <- rock_break.ogg (from Pixel SFX), pitched down + low-passed into a stone scrape
