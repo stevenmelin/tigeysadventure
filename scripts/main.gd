@@ -1357,7 +1357,7 @@ func _process(delta: float) -> void:
 
 
 ## Zoomed-in camera (DKC / Yoshi feel): heroes fill ~20% of the screen height.
-const CAM_ZOOM := 1.5
+const CAM_ZOOM := 1.25
 
 
 func _update_camera() -> void:
