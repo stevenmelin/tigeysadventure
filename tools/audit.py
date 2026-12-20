@@ -191,7 +191,7 @@ rows = re.findall(r'"([^"]*)"', lv.group(1)) if lv else []
 if len(rows) != 9:
     fail(f"LEVEL should have 9 rows, has {len(rows)}")
 joined = "".join(rows)
-for ch in sorted(set(joined) - set(".#=PbrBcoTJft^FVS")):
+for ch in sorted(set(joined) - set(".#=PbrBHcoTJft^FVS")):
     fail(f"LEVEL uses unknown character '{ch}'")
 for ch, what in (("P", "hero start"), ("T", "Big Teddy boss"), ("J", "Jessica's cage")):
     if joined.count(ch) != 1:

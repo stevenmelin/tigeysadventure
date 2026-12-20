@@ -15,6 +15,7 @@ var boulder := false
 var hp := 1
 var bones := 0
 var breaking := false
+var pushable := false   # heavy push-stone (level char H): unbreakable, blue-gray, slides when pushed
 
 var _size := Vector2(14, 11)
 var _sprite: Sprite2D
@@ -53,6 +54,10 @@ func body_rect() -> Rect2:
 ## Returns true if the hit connected.
 func hit(dir: int, dmg := 1) -> bool:
 	if breaking:
+		return false
+	if pushable:
+		_shake = 0.1
+		main.play_sfx("clink")
 		return false
 	hp -= dmg
 	if hp > 0:

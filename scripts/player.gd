@@ -379,8 +379,26 @@ func _drop_carried() -> void:
 		carrying = null
 
 
+## Soft contact shadow under the toy (2.5D depth)
+var _shadow: Node2D = null
+
+
+func _ensure_shadow(r: float) -> void:
+	if _shadow:
+		return
+	_shadow = Node2D.new()
+	_shadow.show_behind_parent = true
+	add_child(_shadow)
+	_shadow.draw.connect(func():
+		_shadow.draw_set_transform(Vector2(0, -1), 0.0, Vector2(1.0, 0.32))
+		_shadow.draw_circle(Vector2.ZERO, r, Color(0.05, 0.02, 0.12, 0.28)))
+	_shadow.queue_redraw()
+
+
 func _animate(delta: float) -> void:
 	_anim_t += delta
+	_ensure_shadow(8.0)
+	_shadow.visible = is_on_floor()
 	var f: int
 	if _hurt_t > 0.0 or dead:
 		f = F_HURT

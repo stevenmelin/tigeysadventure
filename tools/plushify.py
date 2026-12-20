@@ -39,6 +39,11 @@ def plush(path, stitches=True, frame_seed=0, knit=False):
     rnd = np.sin((xx * 12.9898 + yy * 78.233 + frame_seed) * 1.0) * 43758.5453
     grain = (rnd - np.floor(rnd) - 0.5) * 18.0 + ((xx + yy) % 2) * 4.0
     out = bgr * shade[:, :, None] + grain[:, :, None]
+    # 2.5D volume: cool blue-purple shadows toward the seams, warm glossy highlight on the lit crown
+    cool = np.clip(0.5 - puff, 0, 0.5)[:, :, None] * np.array([28.0, -6.0, -14.0])   # BGR: more blue, less red
+    out = out + cool
+    spec = (np.clip((puff - 0.72) / 0.28, 0, 1) * (light > 0) * (thick >= 3.0))[:, :, None]
+    out = out + spec * np.array([34.0, 44.0, 52.0])
     if knit:   # Woolly-World style knit: rows of V stitches, 4px wide x 3px tall
         kx = xx % 4
         ky = (yy + np.where(kx < 2, kx, 3 - kx)) % 3

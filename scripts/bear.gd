@@ -81,7 +81,24 @@ func hit(dir: int, dmg := 1) -> bool:
 	return true
 
 
+## Soft contact shadow under the toy (2.5D depth)
+var _shadow: Node2D = null
+
+
+func _ensure_shadow(r: float) -> void:
+	if _shadow:
+		return
+	_shadow = Node2D.new()
+	_shadow.show_behind_parent = true
+	add_child(_shadow)
+	_shadow.draw.connect(func():
+		_shadow.draw_set_transform(Vector2(0, -1), 0.0, Vector2(1.0, 0.32))
+		_shadow.draw_circle(Vector2.ZERO, r, Color(0.05, 0.02, 0.12, 0.28)))
+	_shadow.queue_redraw()
+
+
 func _physics_process(delta: float) -> void:
+	_ensure_shadow(18.0)
 	velocity.y = minf(velocity.y + GRAVITY * delta, 90.0 if duck and state == "air" else 320.0)
 	_invuln = maxf(_invuln - delta, 0.0)
 	var hero = main.hero
