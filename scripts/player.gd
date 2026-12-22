@@ -3,6 +3,7 @@ extends CharacterBody2D
 ## 1 Long-Range buddy (Ellie or Pan). party[0] is the leader; party[1] is the follower.
 ## Each character has unique movement/combat stats.
 
+const Woolly := preload("res://scripts/woolly.gd")
 const TEXTURES := {
 	"tigey": preload("res://assets/tigey.png"),
 	"tangle": preload("res://assets/tangle.png"),
@@ -64,6 +65,7 @@ const INVULN_TIME := 1.5
 var main: Node
 var party: Array = ["tigey", "ellie"]
 var facing := 1
+var puppet: RefCounted = null   # knitted level: plays the pre-rendered 3D toy
 var pushing := false   # set by main while shoving a boulder: strain pose + sweat
 var dead := false
 var controls_locked := false
@@ -100,6 +102,8 @@ func _ready() -> void:
 	_sprite.hframes = FRAME_COUNT
 	_sprite.position = Vector2(0, -14)
 	add_child(_sprite)
+	if main.woolly:
+		puppet = Woolly.Puppet.new(_sprite)
 	_refresh_texture()
 	last_safe = position
 	_shield_fx = Node2D.new()
@@ -122,6 +126,9 @@ func refresh_upgrades() -> void:
 
 
 func _draw_shield() -> void:
+	if puppet and leader() == "froggy" and _attack_t >= ATTACK_ACTIVE_FROM and _attack_t <= ATTACK_TIME - 0.03:
+		_draw_yarn_tongue()
+		return
 	if pushing:   # sweat drops flying off the head
 		var t := fmod(_anim_t * 2.2, 1.0)
 		for k in 3:
@@ -135,6 +142,20 @@ func _draw_shield() -> void:
 		_shield_fx.draw_circle(tip, 2.0, Color(0.94, 0.42, 0.55))
 	if member_hp.get(leader(), 1) > 1:
 		_shield_fx.draw_arc(Vector2(0, -12), 13.0, 0.0, TAU, 20, Color(0.55, 0.8, 1.0, 0.75), 1.0)
+
+
+## Two-ply yarn tongue with a pom-pom tip; shoots out, wobbles, snaps back.
+func _draw_yarn_tongue() -> void:
+	var u := (_attack_t - ATTACK_ACTIVE_FROM) / (ATTACK_TIME - 0.03 - ATTACK_ACTIVE_FROM)
+	var reach := TONGUE_LEN * sin(clampf(u, 0.0, 1.0) * PI) ** 0.6
+	var from := Vector2(facing * 6.0, -15.0)
+	var n := int(reach / 1.6) + 1
+	for i in n:
+		var p := from + Vector2(facing * reach * i / n, sin(i * 0.55 + _attack_t * 50.0) * 1.3 * (1.0 - u))
+		_shield_fx.draw_circle(p, 1.35, Color(0.90, 0.33, 0.44) if i % 2 == 0 else Color(0.74, 0.20, 0.32))
+	var tip := from + Vector2(facing * reach, 0)
+	_shield_fx.draw_circle(tip, 3.4, Color(0.74, 0.20, 0.32))
+	_shield_fx.draw_circle(tip + Vector2(-0.6, -0.7), 2.4, Color(0.93, 0.40, 0.50))
 
 
 func leader() -> String:
@@ -167,7 +188,9 @@ func punch_rect() -> Rect2:
 
 
 func _refresh_texture() -> void:
-	if _sprite:
+	if puppet:
+		puppet.set_who(leader())
+	elif _sprite:
 		_sprite.texture = TEXTURES[leader()]
 
 
@@ -399,6 +422,11 @@ func _animate(delta: float) -> void:
 	_anim_t += delta
 	_ensure_shadow(8.0)
 	_shadow.visible = is_on_floor()
+	if puppet:
+		var pose := "hurt" if _hurt_t > 0.0 or dead else ("cheer" if main.is_won() and is_on_floor() else ("push" if pushing else ""))
+		puppet.update(delta, velocity, is_on_floor(), pose, _attack_t)
+		_sprite.flip_h = facing < 0
+		return
 	var f: int
 	if _hurt_t > 0.0 or dead:
 		f = F_HURT

@@ -4,6 +4,7 @@ extends Node2D
 ## "rock" (a small rock Ellie lifted - shatters on impact and drops its bones), "zap" (Ellie's Zap Ball spit).
 ## One script, three kinds, so each stays tiny. Node origin = bottom-centre.
 
+const Woolly := preload("res://scripts/woolly.gd")
 const BONE_TEX := preload("res://assets/bone.png")
 const WATER_TEX := preload("res://assets/water.png")
 const CRATE_TEX := preload("res://assets/crate.png")
@@ -28,6 +29,7 @@ var bones := 0             # rock: bones hidden inside
 
 var _t := 0.0
 var _landed := false
+var floating := false      # knitted level: bone hanging in the air
 var _sprite: Sprite2D
 
 
@@ -62,6 +64,16 @@ func _ready() -> void:
 			queue_free()
 			return
 	add_child(_sprite)
+	if main.woolly:
+		if kind == "bone":
+			_sprite.texture = Woolly.tex("bone")
+			_sprite.hframes = 12
+			_sprite.texture_filter = Woolly.LINEAR
+			_sprite.scale = Vector2.ONE * 0.117
+			_t = position.x * 0.05
+			_landed = floating
+		elif kind == "crate" or kind == "rock":
+			Woolly.prop(_sprite, kind)
 
 
 func body_rect() -> Rect2:
@@ -87,6 +99,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _bone(delta: float) -> void:
+	if main.woolly:
+		_sprite.frame = int(_t * 12.0) % 12
 	if not _landed:
 		velocity.y += 500.0 * delta
 		if main.is_solid_at(position + Vector2(signf(velocity.x) * 6.0, -4.0)):
@@ -96,11 +110,11 @@ func _bone(delta: float) -> void:
 			_landed = true
 			position.y = floorf(position.y)
 	else:
-		_sprite.position.y = -5.0 + roundf(sin(_t * 5.0))
+		_sprite.position.y = -5.0 + (sin(_t * 4.0) * 1.2 if main.woolly else roundf(sin(_t * 5.0)))
 	if _t > 0.25 and main.hero.body_rect().intersects(body_rect()):
 		main.on_bone_collected(self)
 		queue_free()
-	elif position.y > 240.0:
+	elif position.y > main.level_h + 32.0:
 		queue_free()
 
 

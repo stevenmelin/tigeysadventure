@@ -56,6 +56,9 @@ jobs:
             exit 1
           fi
           grep -q "AUTOTEST PASS" autotest.log
+          timeout 120 godot --headless -- --level=7 --bot 2>&1 | tee bot.log   # the knitted level must be finishable
+          if grep -E "SCRIPT ERROR|Parse Error|WOOLLY BOT FAIL" bot.log; then exit 1; fi
+          grep -q "WOOLLY BOT PASS" bot.log
 
       - name: Export web build
         run: |

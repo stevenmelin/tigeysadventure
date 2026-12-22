@@ -40,12 +40,16 @@ var mode := "none"     # none / title / select / map / pause / shop
 var _sel := 0
 var _armed := -1
 ## Start Screen: CONTINUE keeps cleared levels / bones / upgrades; NEW GAME wipes them (press twice if a save exists).
-const TITLE_BTNS := [Rect2(10, 104, 68, 18), Rect2(82, 104, 68, 18)]
+const TITLE_BTNS := [Rect2(10, 111, 68, 13), Rect2(82, 111, 68, 13), Rect2(10, 95, 140, 13)]   # Continue, New Game, Knitted World
 const HUDDLE := [["dozey", 34, 74, false], ["pan", 58, 70, false], ["froggy", 94, 70, true], ["dino", 118, 74, true],
 	["tangle", 46, 86, false], ["tigey", 70, 88, false], ["ellie", 92, 88, true]]
 
 
 func _title_choose(i: int) -> void:
+	if i == 2:
+		main.play_sfx("world_enter")
+		main.start_level(main.WOOLLY_LEVEL)
+		return
 	if i == 1 and main.cleared_levels.size() > 0 and _armed != 1:
 		_armed = 1
 		_flash("PRESS AGAIN: ERASE SAVE?")
@@ -85,7 +89,7 @@ func open(m: String) -> void:
 		_long_idx = maxi(HeroScript.LONG_RANGE.find(main.selected_long), 0)
 		_select_row = 0
 	elif m == "map":
-		_map_idx = main.current_level
+		_map_idx = mini(main.current_level, MAP_NODES.size() - 1)
 	visible = true
 	get_tree().paused = true
 	if m == "pause":
@@ -110,7 +114,7 @@ func _confirm_select() -> void:
 	var l: String = HeroScript.LONG_RANGE[_long_idx]
 	main.apply_character_selection(s, l)
 	mode = "map"
-	_map_idx = main.current_level
+	_map_idx = mini(main.current_level, MAP_NODES.size() - 1)
 	_opened_t = 0.2
 	queue_redraw()
 
@@ -138,7 +142,7 @@ func _process(delta: float) -> void:
 		return
 	if mode == "title":
 		if Input.is_action_just_pressed("move_left") or Input.is_action_just_pressed("move_right"):
-			_sel = 1 - _sel
+			_sel = posmod(_sel + (1 if Input.is_action_just_pressed("move_right") else -1), 3)
 			_armed = -1
 			main.play_sfx("swap")
 			queue_redraw()
@@ -210,9 +214,10 @@ func _input(event: InputEvent) -> void:
 		at = event.position
 	if at == null:
 		return
+	at.x -= main.ui_dx
 	get_viewport().set_input_as_handled()
 	if mode == "title":
-		for i in 2:
+		for i in 3:
 			if TITLE_BTNS[i].has_point(at):
 				_sel = i
 				_title_choose(i)
@@ -280,7 +285,7 @@ func _menu_pick(i: int, _touch: bool) -> void:
 			close()
 		"WORLD MAP":
 			mode = "map"
-			_map_idx = main.current_level
+			_map_idx = mini(main.current_level, MAP_NODES.size() - 1)
 			_armed = -1
 			_msg = ""
 			main._music.stream_paused = false
@@ -334,7 +339,7 @@ func _draw() -> void:
 	if mode == "none":
 		return
 	var h: float = main.VIEW.y
-	draw_rect(Rect2(0, 0, main.VIEW.x, h), Color(0.094, 0.063, 0.125, 0.94))
+	draw_rect(Rect2(-main.ui_dx, 0, main.VIEW.x + main.ui_dx * 2.0, h), Color(0.094, 0.063, 0.125, 0.94))
 	var yellow := Color(0.973, 0.847, 0.251)
 	var dim := Color(0.62, 0.6, 0.72)
 	if mode == "title":
@@ -350,14 +355,14 @@ func _draw() -> void:
 			draw_set_transform(Vector2(m[1], m[2] - 28 + bob), 0.0, Vector2(-1, 1) if m[3] else Vector2.ONE)
 			draw_texture_rect_region(HeroScript.TEXTURES[m[0]], Rect2(-14, 0, 28, 28), Rect2(0, 0, 28, 28))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		var labels := ["CONTINUE", "NEW GAME"]
-		for i in 2:
+		var labels := ["CONTINUE", "NEW GAME", "PLAY KNITTED WORLD"]
+		for i in 3:
 			var r: Rect2 = TITLE_BTNS[i]
 			draw_rect(r, Color(0.2, 0.55, 0.3) if i == _sel else Color(0.22, 0.2, 0.3))
 			draw_rect(r, yellow if i == _sel else dim, false)
-			PixelFont.draw_centered(self, labels[i], r.get_center().x, r.position.y + 6, Color.WHITE)
+			PixelFont.draw_centered(self, labels[i], r.get_center().x, r.position.y + 4, Color.WHITE)
 		if _msg != "":
-			PixelFont.draw_centered(self, _msg, 80, 94, yellow)
+			PixelFont.draw_centered(self, _msg, 80, 30, yellow)
 		if main.build_id != "":
 			PixelFont.draw_centered(self, "BUILD " + main.build_id.to_upper(), 80, 124, dim)
 		return

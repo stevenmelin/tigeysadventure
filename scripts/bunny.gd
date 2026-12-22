@@ -2,6 +2,7 @@ extends CharacterBody2D
 ## Irritated bunny: hops around its home, hops at Tigey when he gets close.
 ## Two punches to defeat. Touching it hurts Tigey. Node origin = bottom-centre.
 
+const Woolly := preload("res://scripts/woolly.gd")
 const TEX := preload("res://assets/bunny.png")
 const PINKY_TEX := preload("res://assets/pinky.png")   # World 2: floppy-eared bunny that floats down on its ears
 
@@ -20,6 +21,7 @@ const NOTICE_Y := 32.0
 
 var main: Node
 var pinky := false
+var puppet: RefCounted = null
 var home_x := 0.0
 var dir := -1
 var hp := MAX_HP
@@ -49,6 +51,10 @@ func _ready() -> void:
 	_sprite.hframes = FRAME_COUNT
 	_sprite.position = Vector2(0, -12)
 	add_child(_sprite)
+	if main.woolly:
+		_sprite.hframes = 1
+		puppet = Woolly.Puppet.new(_sprite)
+		puppet.set_who("pinky")
 
 
 func body_rect() -> Rect2:
@@ -95,7 +101,7 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	if is_on_wall():
 		dir = -dir
-	if position.y > main.VIEW.y + 32.0:
+	if position.y > main.level_h + 32.0:
 		_die()
 		return
 	_animate(delta)
@@ -133,8 +139,31 @@ func _die() -> void:
 	queue_free()
 
 
+func _animate_puppet(delta: float) -> void:
+	var on_floor := is_on_floor()
+	if on_floor and not puppet.was_floor:
+		puppet.kick(-3.5)
+	elif not on_floor and puppet.was_floor:
+		puppet.kick(3.0)
+	puppet.was_floor = on_floor
+	puppet.springs(delta, sin(_anim_t * 4.0) * 0.03)
+	_sprite.flip_h = dir > 0      # Pinky was rendered facing left
+	if hurt_t > 0.0:
+		puppet.show("hit", 0)
+		_sprite.modulate = Color(1, 0.7, 0.7) if int(hurt_t * 30.0) % 2 == 0 else Color.WHITE
+		return
+	_sprite.modulate = Color.WHITE
+	if not on_floor:
+		puppet.show("hop", 2 if velocity.y < -90.0 else (4 if velocity.y < 0.0 else 6))
+	else:
+		puppet.show("hop", 10 if _crouch > 0.0 else 0)
+
+
 func _animate(delta: float) -> void:
 	_anim_t += delta
+	if puppet:
+		_animate_puppet(delta)
+		return
 	var f: int
 	if hurt_t > 0.0:
 		f = F_HURT

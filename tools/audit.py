@@ -268,6 +268,18 @@ for _rel in gd_files():
     for _n, _line in enumerate(read(_rel).splitlines(), 1):
         if _re.search(r"var \w+ := main\.\w+\(", _line):
             fail(f"{_rel}:{_n}: use an explicit type ('var x: bool = main...') - ':=' can't infer from main.*()")
+# Knitted level: every texture named in the generated tables must exist, textures must be cached
+# (draw calls do not keep them alive -> white scenery), and private photos must stay out of the public repo.
+import os as _os
+_wd = read("scripts/woolly_data.gd")
+_root = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..")
+for _n in set(_re.findall(r'\["(world_\d+)"', _wd)) | {"tigey", "froggy", "pinky", "bone", "poms", "sky", "far", "mid", "block", "crate", "rock", "boulder", "stone"}:
+    if not _os.path.exists(_os.path.join(_root, "assets/woolly", _n + ".png")):
+        fail(f"assets/woolly/{_n}.png is missing")
+if "_cache[n] = t" not in read("scripts/woolly.gd"):
+    fail("woolly.gd: tex() must cache textures")
+if "reference/" not in open(_os.path.join(_root, ".gitignore")).read():
+    fail(".gitignore must keep reference/ (family photos) out of the public repo")
 if problems:
     print(f"AUDIT FAILED - {len(problems)} problem(s):")
     for p in problems: print("  -", p)

@@ -3,6 +3,7 @@ extends StaticBody2D
 ## Each rock hides 0-3 bones that pop out when it breaks. Water just splashes off.
 ## Node origin = bottom-centre.
 
+const Woolly := preload("res://scripts/woolly.gd")
 const ROCK_TEX := preload("res://assets/rock.png")
 const BOULDER_TEX := preload("res://assets/boulder.png")
 # MUST match ROCK_FRAMES / BOULDER_FRAMES in tools/make_art.py
@@ -45,6 +46,9 @@ func _ready() -> void:
 	_sprite.hframes = BOULDER_FRAME_COUNT if boulder else ROCK_FRAME_COUNT
 	_sprite.position = Vector2(0, -16) if boulder else Vector2(0, -8)
 	add_child(_sprite)
+	if main.woolly:
+		Woolly.prop(_sprite, "rock" if not boulder else ("stone" if pushable else "boulder"))
+		_sprite.position.y = (-11.7 if pushable else -12.3) if boulder else -6.4
 
 
 func body_rect() -> Rect2:
@@ -61,7 +65,8 @@ func hit(dir: int, dmg := 1) -> bool:
 		return false
 	hp -= dmg
 	if hp > 0:
-		_sprite.frame = BOULDER_HP - hp   # crack1, crack2
+		if not main.woolly:
+			_sprite.frame = BOULDER_HP - hp   # crack1, crack2
 		_shake = 0.15
 		main.play_sfx("clink")
 		return true
@@ -77,6 +82,11 @@ func _process(delta: float) -> void:
 		_sprite.position.x = (1.0 if int(_shake * 60.0) % 2 == 0 else -1.0) if _shake > 0.0 else 0.0
 	if breaking:
 		_break_t += delta
+		if main.woolly:   # unravels: shrinks away while the pom-poms fly
+			_sprite.scale *= 0.80
+			if _break_t > 0.2:
+				queue_free()
+			return
 		var split := 3 if boulder else 2
 		if _break_t < 0.08:
 			_sprite.frame = split
