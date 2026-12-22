@@ -3,6 +3,7 @@ extends CharacterBody2D
 ## Pattern: stomp toward Tigey -> crouch -> leap at him -> land (screen shake) -> rest. Faster when hurt.
 ## 9 hits to defeat (punch, water, thrown objects; upgrades hit for 2). Touching him costs the leader. Node origin = bottom-centre.
 
+const Woolly := preload("res://scripts/woolly.gd")
 const TEX := preload("res://assets/bear.png")
 const DUCK_TEX := preload("res://assets/quackers.png")   # World 2 boss: flutters down slowly and spits bubbles
 # MUST match BEAR_FRAMES in tools/make_art.py
@@ -30,6 +31,7 @@ var _invuln := 0.0
 var _anim_t := 0.0
 var _airborne := false
 var _sprite: Sprite2D
+var puppet: RefCounted = null
 
 
 func _ready() -> void:
@@ -46,6 +48,10 @@ func _ready() -> void:
 	_sprite.hframes = FRAME_COUNT
 	_sprite.position = Vector2(0, -25)   # 48x52 frame; feet outline on row 49
 	add_child(_sprite)
+	if main.woolly:
+		_sprite.hframes = 1
+		puppet = Woolly.Puppet.new(_sprite)
+		puppet.set_who("quackers" if duck else "teddy")
 
 
 func body_rect() -> Rect2:
@@ -98,7 +104,8 @@ func _ensure_shadow(r: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	_ensure_shadow(18.0)
+	_ensure_shadow(15.0)
+	_shadow.visible = is_on_floor()
 	velocity.y = minf(velocity.y + GRAVITY * delta, 90.0 if duck and state == "air" else 320.0)
 	_invuln = maxf(_invuln - delta, 0.0)
 	var hero = main.hero
@@ -154,8 +161,40 @@ func _physics_process(delta: float) -> void:
 	_animate(delta)
 
 
+func _animate_puppet(delta: float) -> void:
+	var fl := is_on_floor()
+	if fl and not puppet.was_floor:
+		puppet.kick(-4.5)
+	elif not fl and puppet.was_floor:
+		puppet.kick(3.0)
+	puppet.was_floor = fl
+	puppet.springs(delta, 0.0)
+	match state:
+		"walk":
+			puppet.show("walk", int(_anim_t * (16.0 if enraged() else 11.0)))
+		"crouch":
+			puppet.show("crouch", 0)
+		"air":
+			puppet.show("up" if velocity.y < 0.0 else "down", 0)
+			if duck and velocity.y > 0.0:
+				puppet.show("up" if int(_anim_t * 9.0) % 2 == 0 else "down", 0)   # flapping
+		"rest":
+			puppet.show("land" if _t > 0.25 else "crouch", 0)
+		"hurt":
+			puppet.show("hurt", 0)
+		"dizzy":
+			puppet.show("dizzy", int(_anim_t * 7.0))
+		_:
+			puppet.show("idle", int(_anim_t * 5.0))
+	_sprite.flip_h = facing < 0
+	_sprite.modulate = Color(1, 0.6, 0.6) if _invuln > 0.0 and alive and int(_invuln * 30.0) % 2 == 0 else Color.WHITE
+
+
 func _animate(delta: float) -> void:
 	_anim_t += delta
+	if puppet:
+		_animate_puppet(delta)
+		return
 	var f: int
 	match state:
 		"walk":

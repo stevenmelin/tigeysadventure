@@ -3,6 +3,7 @@ extends Node
 ## Also "-- --bot" checks that the level can be finished (used by CI).
 var main: Node
 var shots := false
+var tour := false
 var _t := 0.0
 var _n := 0
 var _stuck_x := 0.0
@@ -14,9 +15,77 @@ var _back := false
 func _ready() -> void:
 	main.test_invuln = true
 	process_physics_priority = -10
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	var args := OS.get_cmdline_user_args()
+	tour = "--tour" in args or "--menus" in args or "--smoke" in args
+	if "--tour" in args:
+		_tour()
+	elif "--menus" in args:
+		_menus()
+	elif "--smoke" in args:
+		Input.action_press("move_right")
+		await get_tree().create_timer(4.0).timeout
+		Input.action_release("move_right")
+		_quit()
+
+
+## "-- --level=N --tour" walks the camera through a level saving pictures; "--menus" does the same for every menu;
+## "--smoke" just runs a level for a few seconds (CI fails on any engine error).
+func _tour() -> void:
+	var h: Node = main.hero
+	await get_tree().create_timer(0.4).timeout
+	var i := 0
+	for x in range(3, main.level_w - 3, 13):
+		var y := 0
+		while y < main.level_h / 16 and not main._cells.has(Vector2i(x, y)):
+			y += 1
+		if y >= main.level_h / 16:
+			continue
+		h.position = Vector2(x * 16 + 8, y * 16 - 1)
+		h.velocity = Vector2.ZERO
+		main._cam = Vector2.INF
+		await get_tree().create_timer(0.35).timeout
+		await _snap("L%d_%02d" % [main.current_level, i])
+		i += 1
+	if main.boss:
+		for k in 8:
+			await get_tree().create_timer(0.7).timeout
+			await _snap("L%d_boss%d" % [main.current_level, k])
+		main.boss.hp = 1
+		main.boss._invuln = 0.0
+		main.boss.hit(1, 1)
+		await get_tree().create_timer(1.0).timeout
+		await _snap("L%d_dizzy" % main.current_level)
+		await get_tree().create_timer(3.0).timeout
+		await _snap("L%d_won" % main.current_level)
+	_quit()
+
+
+func _menus() -> void:
+	for m in ["title", "select", "map", "pause", "shop"]:
+		main.overlay.open(m)
+		await get_tree().create_timer(0.5).timeout
+		await _snap("menu_" + m)
+		if m == "map":
+			main.overlay._map_idx = 1
+			await get_tree().create_timer(0.25).timeout
+			await _snap("menu_map_walk")
+			main.overlay._map_idx = 6
+			await get_tree().create_timer(0.5).timeout
+			await _snap("menu_map2")
+	_quit()
+
+
+func _quit() -> void:
+	print("TOUR DONE level ", main.current_level)
+	main._music.stop()
+	await get_tree().create_timer(0.3).timeout
+	get_tree().quit(0)
 
 
 func _physics_process(delta: float) -> void:
+	if tour:
+		return
 	_t += delta
 	var h: Node = main.hero
 	if main.is_won():

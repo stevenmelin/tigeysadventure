@@ -72,7 +72,6 @@ sheets = [
     ("assets/fx.png", 16, "FX_FRAMES", gd_const(fx, "FX_FRAME_COUNT"), "fx.gd FX_FRAME_COUNT"),
     ("assets/tiles.png", 16, "TILE_ORDER", gd_const(main, "TILE_COUNT"), "main.gd TILE_COUNT"),
     ("assets/bear.png", 48, "BEAR_FRAMES", gd_const(bear_gd, "FRAME_COUNT"), "bear.gd FRAME_COUNT"),
-    ("assets/jessica.png", 24, "JESSICA_FRAMES", gd_const(main, "JESSICA_FRAME_COUNT"), "main.gd JESSICA_FRAME_COUNT"),
     ("assets/rock.png", 16, "ROCK_FRAMES", gd_const(rock_gd, "ROCK_FRAME_COUNT"), "rock.gd ROCK_FRAME_COUNT"),
     ("assets/boulder.png", 32, "BOULDER_FRAMES", gd_const(rock_gd, "BOULDER_FRAME_COUNT"), "rock.gd BOULDER_FRAME_COUNT"),
 ]
@@ -133,15 +132,13 @@ for png, fw, listname, _, _ in sheets:
                 fail(f"{png} frame {f} ({art[listname][f]}) touches the {side} edge - art is being clipped")
 
 for rel, src, listname in (("scripts/player.gd", player, "TIGEY_FRAMES"), ("scripts/bunny.gd", bunny, "BUNNY_FRAMES"),
-                           ("scripts/bear.gd", bear_gd, "BEAR_FRAMES"), ("scripts/main.gd", main, "JESSICA_FRAMES")):
+                           ("scripts/bear.gd", bear_gd, "BEAR_FRAMES")):
     count = len(art.get(listname, []))
     pattern = r"^const (J_\w+)\s*:?=\s*(.+)$" if listname == "JESSICA_FRAMES" else r"^const (F_\w+)\s*:?=\s*(.+)$"
     for name, val in re.findall(pattern, src, re.M):
         for n in re.findall(r"\d+", val):
             if int(n) >= count:
                 fail(f"{rel}: {name} uses frame {n} but the sheet only has {count} frames")
-if len(art.get("SPEAKER_FRAMES", [])) != int(gd_const(main, "SPEAKER_FRAME_COUNT") or 0):
-    fail("main.gd SPEAKER_FRAME_COUNT does not match make_art.py SPEAKER_FRAMES")
 if png_size("assets/speaker.png")[0] != 16 * len(art.get("SPEAKER_FRAMES", [])):
     fail("assets/speaker.png width does not match SPEAKER_FRAMES - rerun tools/make_art.py")
 if not os.path.exists(os.path.join(ROOT, "web", "ios_audio.js")):
@@ -178,8 +175,6 @@ if '"RESTART LEVEL"' not in overlay_src or "restart_level()" not in overlay_src:
 js = read("web/ios_audio.js")
 if "tigeyOnVisibility" not in js or "tigeyOnVisibility" not in main:
     fail("pause-on-exit not wired")
-if art.get("FONT_ORDER") != (gd_const(font, "ORDER") or "").strip('"'):
-    fail("pixel_font.gd ORDER does not match tools/make_art.py FONT_ORDER")
 buttons = art.get("BUTTON_ORDER", [])
 gd_buttons = re.findall(r'"(\w+)"', gd_const(main, "BUTTON_ACTIONS") or "")
 expected = {"left": "move_left", "right": "move_right", "jump": "jump", "attack": "attack", "swap": "swap"}
@@ -273,9 +268,14 @@ for _rel in gd_files():
 import os as _os
 _wd = read("scripts/woolly_data.gd")
 _root = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..")
-for _n in set(_re.findall(r'\["(world_\d+)"', _wd)) | {"tigey", "froggy", "pinky", "bone", "poms", "sky", "far", "mid", "block", "crate", "rock", "boulder", "stone"}:
+for _n in set(_re.findall(r'\["(world_\d+)"', _wd)) | set(_re.findall(r'^\t"(\w+)": \{', _wd, _re.M)) | {"bone", "poms", "felt", "block", "crate", "rock", "boulder", "stone", "barrel", "cage", "sign", "spikes", "fire", "fire_top", "vines", "leaves", "yarnball", "yarnshot", "water", "zap", "bubble", "flower0", "flower1", "flower2", "ui_logo", "ui_map1", "ui_map2", "ui_pause", "ui_sound", "ui_mute", "ui_shield", "ui_left", "ui_right", "ui_jump", "ui_attack", "ui_swap"} | {f"kit_{t}_{p}" for t in ("jungle", "rain", "snow", "pond", "ember") for p in ("mid", "cap", "one", "ledge")} | {f"tree_{t}" for t in ("jungle", "rain", "snow", "pond", "ember")} | {l + t for l in ("sky", "far", "mid") for t in ("", "_rain", "_snow", "_pond", "_ember")}:
     if not _os.path.exists(_os.path.join(_root, "assets/woolly", _n + ".png")):
         fail(f"assets/woolly/{_n}.png is missing")
+for _w in ("tigey", "tangle", "dozey", "dino", "ellie", "pan", "froggy", "pinky", "bunny", "jessica", "teddy", "quackers", "map_tigey", "map_tangle", "map_dozey", "map_dino"):
+    if f'\t"{_w}": {{' not in _wd:
+        fail(f"woolly_data.gd has no animation table for {_w}")
+if "borrow" in _wd or "DRAFT" in _wd:
+    fail("woolly_data.gd was packed with --draft placeholder frames")
 if "_cache[n] = t" not in read("scripts/woolly.gd"):
     fail("woolly.gd: tex() must cache textures")
 if "reference/" not in open(_os.path.join(_root, ".gitignore")).read():

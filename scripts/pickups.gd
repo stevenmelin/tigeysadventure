@@ -74,6 +74,10 @@ func _ready() -> void:
 			_landed = floating
 		elif kind == "crate" or kind == "rock":
 			Woolly.prop(_sprite, kind)
+		elif kind == "barrel" or kind == "water" or kind == "zap":
+			Woolly.prop(_sprite, "yarnshot" if kind == "water" and main.hero.leader() == "pan" else kind)
+			if kind == "zap":
+				_sprite.scale *= 1.15
 
 
 func body_rect() -> Rect2:
@@ -122,7 +126,10 @@ func _water(delta: float) -> void:
 	var zap := kind == "zap"
 	position.x += dir * (ZAP_SPEED if zap else WATER_SPEED) * delta
 	if zap:
-		_sprite.frame = int(_t * 20.0) % ZAP_FRAME_COUNT
+		if main.woolly:
+			_sprite.rotation += dir * 18.0 * delta
+		else:
+			_sprite.frame = int(_t * 20.0) % ZAP_FRAME_COUNT
 	else:
 		position.y += 25.0 * _t * delta
 	if main.resolve_water(body_rect(), dir, 2 if zap else 1) or main.is_solid_at(position) or _t > (ZAP_LIFE if zap else WATER_LIFE):
@@ -160,7 +167,7 @@ func _crate(delta: float) -> void:
 	match state:
 		"carried":
 			if is_instance_valid(holder):
-				position = holder.position + Vector2(0, -22)
+				position = holder.position + Vector2(0, -25)
 		"drop_in":
 			velocity.y = minf(velocity.y + 520.0 * delta, 260.0)
 			position += velocity * delta

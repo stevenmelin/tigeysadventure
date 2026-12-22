@@ -1,5 +1,5 @@
 extends RefCounted
-## Knitted look: loads the pre-rendered 3D toys and plays their animation (used only by the woolly level).
+## Knitted look: loads the pre-rendered 3D toys and plays their animation and draws the felt panels.
 
 const Data := preload("res://scripts/woolly_data.gd")
 const DIR := "res://assets/woolly/"
@@ -19,9 +19,69 @@ static func tex(n: String) -> Texture2D:
 	return t
 
 
-## Frees the art when leaving the knitted level.
-static func release() -> void:
-	_cache.clear()
+## Frees the ground and backdrop art of the other worlds when a level starts.
+static func keep_theme(theme: String) -> void:
+	for n in _cache.keys():
+		for th in ["jungle", "rain", "snow", "pond", "ember"]:
+			if th != theme and n.contains("_" + th):
+				_cache.erase(n)
+				break
+		if n.begins_with("world_") or n.begins_with("ui_map") or n == "ui_logo" or Data.CHARS.has(n):   # toys in play keep their own sheet
+			_cache.erase(n)
+
+
+## Prop art: name -> how high its picture centre sits above the ground, in game px.
+const LIFT := {"tree": 31.1, "flower0": 4.8, "flower1": 4.8, "flower2": 4.8, "leaves": 6.3, "yarnball": 4.6, "sign": 9.2,
+	"spikes": 5.2, "fire": 7.9, "fire_top": 7.9, "vines": 7.9, "barrel": 7.2, "cage": 13.8}
+const PX := 16.0 / 112.0
+
+
+## Draws a prop standing on `foot`. `wob` leans it a little (flames, leaves).
+static func draw_prop(ci: CanvasItem, n: String, foot: Vector2, k := 1.0, col := Color.WHITE, wob := 0.0) -> void:
+	var t := tex(n)
+	var s := t.get_size() * PX * k
+	var lift: float = LIFT["tree" if n.begins_with("tree") else n] * k
+	ci.draw_set_transform_matrix(Transform2D(Vector2(1, 0), Vector2(wob, 1), foot))
+	ci.draw_texture_rect(t, Rect2(-s.x / 2.0, -lift - s.y / 2.0, s.x, s.y), false, col)
+	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+## A stuffed felt patch with a running stitch around the edge (all menus and signs).
+static func panel(ci: CanvasItem, r: Rect2, col: Color, stitch := Color(1, 0.96, 0.86, 0.9), radius := 3.0) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = col
+	sb.set_corner_radius_all(int(radius))
+	sb.corner_detail = 6
+	sb.border_color = col.darkened(0.28)
+	sb.border_width_bottom = 1
+	sb.shadow_color = Color(0.05, 0.02, 0.1, 0.28)
+	sb.shadow_size = 1
+	sb.shadow_offset = Vector2(0, 1)
+	sb.draw(ci.get_canvas_item(), r)
+	var f := tex("felt")
+	var q := r.grow(-minf(1.0, radius * 0.4))
+	ci.texture_filter = LINEAR
+	ci.draw_texture_rect_region(f, q, Rect2(Vector2.ZERO, q.size * minf(3.3, 510.0 / maxf(q.size.x, q.size.y))), Color(1, 1, 1, 0.55), false, false)
+	if stitch.a > 0.0 and r.size.y > 7.0:
+		var i := r.grow(-1.9)
+		for e in [[i.position, Vector2.RIGHT, i.size.x], [Vector2(i.position.x, i.end.y), Vector2.RIGHT, i.size.x], [i.position, Vector2.DOWN, i.size.y], [Vector2(i.end.x, i.position.y), Vector2.DOWN, i.size.y]]:
+			var n := maxi(int(e[2] / 3.0), 1)
+			var st: float = e[2] / n
+			for j in n:
+				var a: Vector2 = e[0] + e[1] * (j * st + st * 0.2)
+				ci.draw_line(a, a + e[1] * st * 0.6, stitch, 0.55, true)
+
+
+## One frame of a toy, feet at `foot`, drawn directly (menus).
+static func draw_toy(ci: CanvasItem, who: String, anim: String, i: int, foot: Vector2, k := 1.0, flip := false) -> void:
+	var d: Dictionary = Data.CHARS[who]
+	var a: Array = d.anims[anim]
+	var f := int(a[0]) + posmod(i, int(a[1]))
+	var s: float = d.ppu * k
+	ci.texture_filter = LINEAR
+	ci.draw_set_transform(foot, 0.0, Vector2(-s if flip else s, s))
+	ci.draw_texture_rect_region(tex(who), Rect2(-d.w / 2.0, -d.foot, d.w, d.h), Rect2((f % int(d.cols)) * d.w, (f / int(d.cols)) * d.h, d.w, d.h))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 ## A static prop (art rendered at 112 px per 16 px tile).
@@ -45,6 +105,7 @@ class Puppet:
 	var fall_v := 0.0
 	var sq := 0.0          # + = stretched, - = squashed
 	var sqv := 0.0
+	var ppu := 0.12
 
 	func _init(s: Sprite2D) -> void:
 		spr = s
@@ -61,6 +122,7 @@ class Puppet:
 		spr.texture = load(DIR + w + ".png")
 		spr.hframes = d.cols
 		spr.vframes = d.rows
+		ppu = d.ppu
 		spr.offset = Vector2(-d.w / 2.0, -d.foot)
 		kick(3.0)
 
@@ -74,7 +136,7 @@ class Puppet:
 	func springs(delta: float, target: float) -> void:
 		sqv += ((target - sq) * 420.0 - sqv * 15.0) * delta
 		sq = clampf(sq + sqv * delta, -0.28, 0.20)
-		spr.scale = Data.PX_PER_UNIT * Vector2(1.0 - sq * 0.75, 1.0 + sq)
+		spr.scale = ppu * Vector2(1.0 - sq * 0.75, 1.0 + sq)
 
 	## vel in px/s. Extra poses win over movement: "hurt", "push", "cheer", or attack >= 0 (seconds into the attack).
 	func update(delta: float, vel: Vector2, floor_: bool, pose := "", attack := -1.0) -> void:
@@ -92,8 +154,11 @@ class Puppet:
 		if pose == "hurt":
 			show("hurt", 0)
 		elif attack >= 0.0:
-			if who == "froggy":
+			var pn := int(Data.CHARS[who].anims.punch[1])
+			if pn == 2:      # froggy, ellie, pan: wind up, let go
 				show("punch", 0 if attack < 0.06 else 1)
+			elif pn == 8:    # dino: tail spin
+				show("punch", mini(int(attack / 0.30 * 8.0), 7))
 			else:
 				show("punch", 0 if attack < 0.06 else (1 if attack < 0.10 else (2 if attack < 0.22 else 3)))
 		elif pose == "push":

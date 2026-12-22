@@ -13,17 +13,6 @@ const FxScript := preload("res://scripts/fx.gd")
 const OverlayScript := preload("res://scripts/overlay.gd")
 const Woolly := preload("res://scripts/woolly.gd")
 const WOOLLY_LEVEL := 7       # index of the knitted level in LEVEL_META
-const TILES_TEX := preload("res://assets/tiles.png")
-const HILLS_TEX := preload("res://assets/hills.png")
-const CANOPY_TEX := preload("res://assets/canopy_top.png")
-const TILES_W2_TEX := preload("res://assets/tiles_w2.png")
-const HILLS_W2_TEX := preload("res://assets/hills_w2.png")
-const CANOPY_W2_TEX := preload("res://assets/canopy_top_w2.png")
-const BUBBLE_TEX := preload("res://assets/bubble.png")
-const BONE_TEX := preload("res://assets/bone.png")
-const BUTTONS_TEX := preload("res://assets/buttons.png")
-const JESSICA_TEX := preload("res://assets/jessica.png")
-const CAGE_TEX := preload("res://assets/cage.png")
 
 const SFX := {
 	"jump": preload("res://audio/sfx/jump.ogg"),
@@ -85,10 +74,7 @@ const MUSIC_W2_SWAMP := preload("res://audio/music/w2_swamp.ogg")
 const MUSIC_W2_BOSS := preload("res://audio/music/w2_boss_kraken_attack.ogg")
 const MUSIC_WORLD_CLEAR := preload("res://audio/music/world_select_play_time.ogg")
 const MUSIC_DB := -7.0
-const SPEAKER_TEX := preload("res://assets/speaker.png")
-const SPEAKER_FRAME_COUNT := 2
 const SPEAKER_RECT := Rect2(140, 1, 18, 16)
-const PAUSE_TEX := preload("res://assets/pause.png")
 const PAUSE_RECT := Rect2(120, 1, 19, 16)
 const SETTINGS_PATH := "user://settings.cfg"
 const SHOP_RECT := Rect2(0, 0, 38, 15)
@@ -111,9 +97,6 @@ const T_VINEWALL := 7
 const T_SIGN := 8
 
 const BUTTON_ACTIONS := ["move_left", "move_right", "jump", "attack", "swap"]
-const JESSICA_FRAME_COUNT := 4
-const J_SAD := [0, 1]
-const J_HAPPY := [2, 3]
 
 # World 1-1: Rainforest (Finish Sign S)
 const LEVEL_1 := [
@@ -236,8 +219,8 @@ const LEVEL_META := [
 	{"name": "1-1 RAINFOREST", "weather": "jungle", "rows": LEVEL_1, "arena_col": -1},
 	{"name": "1-2 WATERFALL CLIMB", "weather": "rain", "rows": LEVEL_2, "arena_col": -1},
 	{"name": "1-3 VINE CANOPY", "weather": "jungle", "rows": LEVEL_3, "arena_col": -1},
-	{"name": "1-4 EMBER RIDGE", "weather": "snow", "rows": LEVEL_4, "arena_col": -1},
-	{"name": "1-5 BIG TEDDY LAIR", "weather": "jungle", "rows": LEVEL, "arena_col": ARENA_COL},
+	{"name": "1-4 SNOWY RIDGE", "weather": "snow", "rows": LEVEL_4, "arena_col": -1},
+	{"name": "1-5 BIG TEDDY LAIR", "weather": "jungle", "theme": "ember", "rows": LEVEL, "arena_col": ARENA_COL},
 	{"name": "2-1 LILY POND", "weather": "pond", "rows": LEVEL_W2_1, "arena_col": -1},
 	{"name": "2-2 QUACKERS SWAMP", "weather": "pond", "rows": LEVEL_W2_2, "arena_col": ARENA_COL},
 	{"name": "KNITTED WORLD", "weather": "woolly", "rows": Woolly.Data.LEVEL, "arena_col": -1},
@@ -273,7 +256,9 @@ var view_h := 144
 var test_invuln := false
 var jessica_free := false
 var weather := "jungle"
-var woolly := false
+var woolly := true           # the whole game is knitted now
+var knit_level := false      # the hand-made one-piece Knitted World level
+var theme := "jungle"        # yarn colours: jungle, rain, snow, pond, ember
 var ui_dx := 0.0              # widescreen: how far the 160-px UI box sits from the left edge
 var _ui_layers: Array = []
 var _follower_puppet: RefCounted = null
@@ -316,6 +301,8 @@ var _cage_pos := Vector2.ZERO
 var _cage: Sprite2D = null
 var _jessica: Sprite2D = null
 var _jessica_t := 0.0
+var _jessica_puppet: RefCounted = null
+var _deco: Node2D
 var _last_window := Vector2i.ZERO
 var _music: AudioStreamPlayer
 var _voices: Array = []
@@ -347,11 +334,11 @@ func _ready() -> void:
 	var meta: Dictionary = LEVEL_META[clampi(current_level, 0, LEVEL_META.size() - 1)]
 	weather = meta.weather
 	pond = weather == "pond"
-	woolly = weather == "woolly"
-	if not woolly:
-		Woolly.release()
-	get_viewport().snap_2d_transforms_to_pixel = not woolly
-	get_viewport().snap_2d_vertices_to_pixel = not woolly
+	knit_level = weather == "woolly"
+	theme = meta.get("theme", "jungle" if knit_level else weather)
+	Woolly.keep_theme(theme)
+	get_viewport().snap_2d_transforms_to_pixel = false
+	get_viewport().snap_2d_vertices_to_pixel = false
 	_build_background()
 	_parse_level(meta.rows, meta.arena_col)
 	_build_weather()
@@ -364,7 +351,7 @@ func _ready() -> void:
 	if boss_checkpoint and _has_boss_arena:
 		_start_at_boss()
 	else:
-		play_music(MUSIC_WORLD_CLEAR if woolly else ((MUSIC_W2_SWAMP if _has_boss_arena else MUSIC_W2_POND) if pond else MUSIC_LEVEL), true, 1.0 if woolly else 3.0)
+		play_music(MUSIC_WORLD_CLEAR if knit_level else ((MUSIC_W2_SWAMP if _has_boss_arena else MUSIC_W2_POND) if pond else MUSIC_LEVEL), true, 1.0 if knit_level else 3.0)
 	get_tree().root.size_changed.connect(_apply_layout)
 	_apply_layout()
 	var touch := DisplayServer.is_touchscreen_available() or _force_touch()
@@ -376,7 +363,10 @@ func _ready() -> void:
 		_show_banner(meta.name, "TAP BONES FOR SHOP" if touch else "Z JUMP X ATTACK C SWAP ESC MENU", 4.0)
 	if build_id != "" and not _panel.visible:
 		_build_label_t = 5.0
-	if "--bot" in OS.get_cmdline_user_args() or "--shots" in OS.get_cmdline_user_args():
+	var dev := false
+	for a in ["--bot", "--shots", "--tour", "--menus", "--smoke"]:
+		dev = dev or a in OS.get_cmdline_user_args()
+	if dev:
 		var bot: Node = load("res://scripts/shots.gd").new()
 		bot.set("main", self)
 		bot.set("shots", "--shots" in OS.get_cmdline_user_args())
@@ -402,9 +392,8 @@ func new_game() -> void:
 	save_progress()
 
 
-## The knitted level always stars the toys that have 3D models.
 func _team() -> Array:
-	return ["tigey", "froggy"] if woolly else [selected_short, selected_long]
+	return [selected_short, selected_long]
 
 
 func is_won() -> bool:
@@ -428,7 +417,7 @@ func apply_character_selection(short_id: String, long_id: String) -> void:
 		return
 	selected_short = short_id
 	selected_long = long_id
-	if hero and not woolly:
+	if hero:
 		hero.party = [selected_short, selected_long]
 		hero._refresh_texture()
 		hero.refresh_upgrades()
@@ -596,18 +585,23 @@ func _parse_level(rows: Array, arena_col: int) -> void:
 	_world_draw = Node2D.new()
 	_world_draw.draw.connect(_draw_tiles)
 	add_child(_world_draw)
+	_deco = Node2D.new()
+	_deco.texture_filter = Woolly.LINEAR
+	_deco.draw.connect(_draw_deco)
+	add_child(_deco)
 
 	if _has_boss_arena:
 		_jessica = Sprite2D.new()
-		_jessica.texture = JESSICA_TEX
-		_jessica.hframes = JESSICA_FRAME_COUNT
 		_jessica.position = _cage_pos + Vector2(0, -12)
-		_jessica.flip_h = true
 		_jessica.z_index = 1
 		add_child(_jessica)
+		_jessica.hframes = 1
+		_jessica_puppet = Woolly.Puppet.new(_jessica)
+		_jessica_puppet.set_who("jessica")
+		_jessica.position = _cage_pos
 		_cage = Sprite2D.new()
-		_cage.texture = CAGE_TEX
-		_cage.position = _cage_pos + Vector2(0, -16)
+		Woolly.prop(_cage, "cage")
+		_cage.position = _cage_pos + Vector2(0, -Woolly.LIFT.cage)
 		_cage.z_index = 2
 		add_child(_cage)
 
@@ -725,11 +719,9 @@ func _build_touch_controls() -> void:
 	add_child(layer)
 	_ui_layers.append(layer)
 	for i in BUTTON_ACTIONS.size():
-		var tex := AtlasTexture.new()
-		tex.atlas = BUTTONS_TEX
-		tex.region = Rect2(i * 24, 0, 24, 24)
 		var btn := TouchScreenButton.new()
-		btn.texture_normal = tex
+		btn.texture_normal = Woolly.tex("ui_" + ["left", "right", "jump", "attack", "swap"][i])
+		btn.texture_filter = Woolly.LINEAR
 		btn.action = BUTTON_ACTIONS[i]
 		btn.passby_press = i < 2
 		btn.visibility_mode = TouchScreenButton.VISIBILITY_ALWAYS if _force_touch() else TouchScreenButton.VISIBILITY_TOUCHSCREEN_ONLY
@@ -753,7 +745,7 @@ func _apply_layout() -> void:
 		w.content_scale_stretch = Window.CONTENT_SCALE_STRETCH_FRACTIONAL
 	else:
 		view_h = int(VIEW.y)
-		w.content_scale_stretch = Window.CONTENT_SCALE_STRETCH_FRACTIONAL if woolly else Window.CONTENT_SCALE_STRETCH_INTEGER
+		w.content_scale_stretch = Window.CONTENT_SCALE_STRETCH_FRACTIONAL
 	ui_dx = 0.0
 	if woolly and not portrait:   # fill the whole widescreen window
 		ui_dx = float((clampi(int(VIEW.y * win.x / win.y), int(VIEW.x), 312) - int(VIEW.x)) / 2)
@@ -774,7 +766,7 @@ func _apply_layout() -> void:
 	for i in _buttons.size():
 		var b: TouchScreenButton = _buttons[i]
 		b.position = spots[i] + Vector2(-ui_dx if i < 2 else ui_dx, 0)
-		b.scale = Vector2.ONE * (1.0 if i == 4 and portrait else scale)
+		b.scale = Vector2.ONE * (24.0 / 220.0) * (1.0 if i == 4 and portrait else scale)
 	_panel.visible = portrait
 	_panel.queue_redraw()
 	_update_camera()
@@ -1206,10 +1198,10 @@ func on_finish_sign_reached() -> void:
 	save_progress()
 	spawn_fx("spark", _finish_sign_rect.get_center())
 	play_sfx("win")
-	_show_banner("LEVEL CLEAR!", "PLAY AGAIN!" if woolly else "NEXT STAGE UNLOCKED!", 4.0)
+	_show_banner("LEVEL CLEAR!", "PLAY AGAIN!" if knit_level else "NEXT STAGE UNLOCKED!", 4.0)
 	get_tree().create_timer(3.2).timeout.connect(func():
 		if not ("--autotest" in OS.get_cmdline_user_args()):
-			if woolly:
+			if knit_level:
 				start_level(WOOLLY_LEVEL)
 				return
 			current_level = mini(current_level + 1, WOOLLY_LEVEL - 1)
@@ -1266,7 +1258,7 @@ func _free_jessica() -> void:
 	_spawn_debris("debris", _cage_pos + Vector2(0, -16), -1, 5)
 	_won = true
 	hero.controls_locked = true
-	_show_banner("WORLD 1 CLEAR!", "JESSICA IS SAVED!", 99.0)
+	_show_banner("WORLD 2 CLEAR!" if pond else "WORLD 1 CLEAR!", "JESSICA IS SAVED!", 99.0)
 	play_sfx("win")
 	hero.make_leader(selected_short)
 	get_tree().create_timer(5.0).timeout.connect(func():
@@ -1355,7 +1347,7 @@ func _update_push(delta: float, pr: Rect2) -> void:
 
 func spawn_bubble(pos: Vector2, dir: int, vy: float) -> void:
 	var s := Sprite2D.new()
-	s.texture = BUBBLE_TEX
+	Woolly.prop(s, "bubble")
 	s.position = pos
 	s.z_index = 4
 	add_child(s)
@@ -1461,7 +1453,9 @@ func _update_woolly_camera(hw: float, play_h: float) -> void:
 	var dt := get_process_delta_time()
 	_cam.x = lerpf(_cam.x, want.x, 1.0 - exp(-4.5 * dt))
 	_cam.y = lerpf(_cam.y, want.y, 1.0 - exp(-(6.0 if hero.is_on_floor() or absf(want.y - _cam.y) > 34.0 else 1.5) * dt))
-	var cx := clampf(_cam.x, hw, maxf(hw, level_w * TILE - hw))
+	var lo := hw if not _arena_locked else _arena_left + hw
+	var hi := maxf(hw, level_w * TILE - hw)
+	var cx := clampf(_cam.x, minf(lo, hi), hi)
 	var ty := clampf(_cam.y - play_h * 0.5, 0.0, maxf(0.0, level_h - play_h))
 	var pos := Vector2(cx, ty + view_h / (2.0 * CAM_ZOOM))
 	if _shake > 0.0:
@@ -1473,6 +1467,8 @@ func _update_woolly_camera(hw: float, play_h: float) -> void:
 	_bg_sky.position = Vector2(left * 0.94, ty - drop)
 	_bg_mountains.position = Vector2(left * 0.84, ty - drop * 0.8)
 	_bg_far.position = Vector2(left * 0.60, ty - drop)
+	if _weather_draw:
+		_weather_draw.position = Vector2(left, ty)
 
 
 func _update_weather(delta: float) -> void:
@@ -1481,20 +1477,18 @@ func _update_weather(delta: float) -> void:
 		if b.x > 320.0:
 			b.x = -20.0
 			b.y = randf_range(14, 48)
-	if not woolly:
-		_bg_sky.queue_redraw()
-	if weather == "rain":
-		_bg_mountains.queue_redraw()
+	_deco.queue_redraw()
+	var sw := (VIEW.x + ui_dx * 2.0) / CAM_ZOOM
 	for p in _particles:
 		var sway := sin(_time * 2.5 + p.phase) * (16.0 if weather == "jungle" else (10.0 if weather == "snow" else 0.0))
 		p.x += (p.vx + sway) * delta
 		p.y += p.vy * delta
 		if p.y > VIEW.y + 4.0:
 			p.y = -4.0
-			p.x = randf_range(0, VIEW.x)
+			p.x = randf_range(0, sw)
 		if p.x < -8.0:
-			p.x = VIEW.x + 4.0
-		elif p.x > VIEW.x + 8.0:
+			p.x = sw + 4.0
+		elif p.x > sw + 8.0:
 			p.x = -4.0
 	_weather_draw.queue_redraw()
 
@@ -1545,18 +1539,18 @@ func _update_jessica(delta: float) -> void:
 	if _jessica == null:
 		return
 	_jessica_t += delta
+	_jessica_puppet.springs(delta, 0.0)
 	if not jessica_free:
-		_jessica.frame = J_SAD[int(_jessica_t * 2.0) % 2]
+		_jessica_puppet.show("sad", int(_jessica_t * 3.0))
 		return
-	var dx: float = hero.position.x + 22.0 - _jessica.position.x
+	var dx: float = hero.position.x + 24.0 - _jessica.position.x
 	if absf(dx) > 2.0:
 		_jessica.position.x += signf(dx) * minf(absf(dx), 40.0 * delta)
-		_jessica.flip_h = dx < 0.0
+		_jessica.flip_h = dx > 0.0      # rendered facing left
 	else:
-		_jessica.flip_h = true
+		_jessica.flip_h = false
 		hero.facing = 1
-	_jessica.frame = J_HAPPY[int(_jessica_t * 5.0) % 2]
-	_jessica.position.y = _cage_pos.y - 12.0 - (2.0 if _jessica.frame == J_HAPPY[1] else 0.0)
+	_jessica_puppet.show("happy", int(_jessica_t * 11.0))
 
 
 # ------------------------------------------------------------------ drawing (4-layer SNES parallax + weather)
@@ -1564,123 +1558,185 @@ func _update_jessica(delta: float) -> void:
 ## Seamless knitted backdrop strips, drawn at the art's own scale.
 func _draw_strip(node: Node2D, n: String) -> void:
 	node.texture_filter = Woolly.LINEAR
-	var t := Woolly.tex(n)
+	var t := Woolly.tex(n if theme == "jungle" else n + "_" + theme)
 	var w := 256.934
 	for i in range(-1, ceili(level_w * TILE / w) + 1):
 		node.draw_texture_rect(t, Rect2(i * w, 0, w + 0.05, w * t.get_height() / t.get_width()), false)
 
 
 func _draw_sky() -> void:
-	if woolly:
-		_draw_strip(_bg_sky, "sky")
-		return
-	var sky_col := Color(0.77, 0.89, 0.93) if pond else Color(0.75, 0.86, 0.94) if weather == "snow" else (Color(0.55, 0.72, 0.78) if weather == "rain" else Color(0.69, 0.88, 0.78))
-	_bg_sky.draw_rect(Rect2(-64, -64, 480, 260), sky_col)
-	var drift := fmod(_time * 4.0, 160.0)
-	for i in 4:
-		var cx := fmod(i * 64.0 + drift, 260.0) - 32.0
-		var cy := 16.0 + (i % 2) * 14.0
-		_bg_sky.draw_rect(Rect2(cx, cy, 24, 6), Color(1, 1, 1, 0.75))
-		_bg_sky.draw_rect(Rect2(cx + 4, cy - 4, 16, 4), Color(1, 1, 1, 0.75))
-	for b in _birds:
-		var wing := -2.0 if int(_time * 6.0 + b.phase) % 2 == 0 else 1.5
-		_bg_sky.draw_line(Vector2(b.x - 3, b.y + wing), Vector2(b.x, b.y), Color(0.15, 0.2, 0.25), 1.0)
-		_bg_sky.draw_line(Vector2(b.x, b.y), Vector2(b.x + 3, b.y + wing), Color(0.15, 0.2, 0.25), 1.0)
+	_draw_strip(_bg_sky, "sky")
 
 
 func _draw_mountains() -> void:
-	if woolly:
-		_draw_strip(_bg_mountains, "far")
-		return
-	var mcol := Color(0.58, 0.68, 0.80) if weather == "snow" else Color(0.35, 0.62, 0.56)
-	var cap := Color(0.95, 0.98, 1.0) if weather == "snow" else Color(0.48, 0.74, 0.62)
-	var x := -128
-	while x < level_w * TILE + 128:
-		var pts := PackedVector2Array([Vector2(x, 128), Vector2(x + 44, 44), Vector2(x + 88, 128)])
-		_bg_mountains.draw_colored_polygon(pts, mcol)
-		var cpts := PackedVector2Array([Vector2(x + 34, 64), Vector2(x + 44, 44), Vector2(x + 54, 64)])
-		_bg_mountains.draw_colored_polygon(cpts, cap)
-		if weather == "rain":
-			var wx := x + 64
-			_bg_mountains.draw_rect(Rect2(wx, 58, 12, 70), Color(0.35, 0.68, 0.95, 0.8))
-			var fy := int(_time * 40.0) % 10
-			for wy in range(60 + fy, 126, 10):
-				_bg_mountains.draw_rect(Rect2(wx + 2, wy, 8, 3), Color(0.85, 0.95, 1.0, 0.85))
-		x += 88
+	_draw_strip(_bg_mountains, "far")
 
 
 func _draw_hills() -> void:
-	if woolly:
-		_draw_strip(_bg_far, "mid")
-		return
-	var x := -128
-	while x < level_w * TILE + 128:
-		_bg_far.draw_texture(HILLS_W2_TEX if pond else HILLS_TEX, Vector2(x, level_h - 116))
-		x += 128
+	_draw_strip(_bg_far, "mid")
 
 
 func _draw_clouds() -> void:
-	if woolly:
-		return
-	var x := -128
-	while x < level_w * TILE + 128:
-		_bg_clouds.draw_texture(CANOPY_W2_TEX if pond else CANOPY_TEX, Vector2(x, 0))
-		x += 128
+	pass
 
 
+## Yarn rain, crochet snowflakes, drifting felt leaves and petals.
 func _draw_weather() -> void:
-	if woolly:
+	if knit_level:
 		return
 	for p in _particles:
+		var at := Vector2(p.x, p.y)
 		if weather == "rain":
-			_weather_draw.draw_line(Vector2(p.x, p.y), Vector2(p.x - 2, p.y + 6), Color(0.75, 0.9, 1.0, 0.65), 1.0)
+			_weather_draw.draw_line(at, at + Vector2(-1.6, 6.5), Color(0.25, 0.48, 0.78, 0.55), 1.3, true)
+			_weather_draw.draw_line(at + Vector2(0.2, 0), at + Vector2(-1.4, 6.5), Color(0.80, 0.93, 1.0, 0.85), 0.6, true)
 		elif weather == "snow":
-			_weather_draw.draw_rect(Rect2(p.x, p.y, 2, 2), Color(1, 1, 1, 0.9))
+			for k in 3:
+				var v := Vector2.from_angle(_time * 0.8 + p.phase + k * PI / 3.0) * (1.5 + fmod(p.phase, 0.9))
+				_weather_draw.draw_line(at - v, at + v, Color(1, 1, 1, 0.95), 0.6, true)
+			_weather_draw.draw_circle(at, 0.7, Color.WHITE, true, -1.0, true)
 		else:
-			var col := Color(0.38, 0.72, 0.25, 0.85) if int(p.phase * 10) % 2 == 0 else Color(0.98, 0.92, 0.45, 0.75)
-			_weather_draw.draw_rect(Rect2(p.x, p.y, 2, 1), col)
+			var odd := int(p.phase * 10) % 2 == 0
+			var col := Color(0.98, 0.62, 0.75) if pond else (Color(0.90, 0.45, 0.18) if theme == "ember" else (Color(0.42, 0.72, 0.28) if odd else Color(0.62, 0.80, 0.34)))
+			_weather_draw.draw_set_transform(at, sin(_time * 1.7 + p.phase) * 1.2 + p.phase, Vector2(1.0, 0.5 + 0.3 * sin(_time * 3.0 + p.phase)))
+			_weather_draw.draw_colored_polygon(PackedVector2Array([Vector2(-2.6, 0), Vector2(-1.0, -1.5), Vector2(0.8, -1.4), Vector2(2.6, 0), Vector2(0.8, 1.4), Vector2(-1.0, 1.5)]), col)
+			_weather_draw.draw_line(Vector2(-1.1, 0), Vector2(1.1, 0), Color(1, 1, 1, 0.6), 0.35, true)
+	_weather_draw.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+func _solid_tile(x: int, y: int) -> bool:
+	return _cells.has(Vector2i(x, y)) or (y >= level_h / TILE and _cells.has(Vector2i(x, level_h / TILE - 1))) or ((x < 0 or x >= level_w) and _cells.has(Vector2i(clampi(x, 0, level_w - 1), y)))
+
+
+## The knitted ground: seamless 16-tile strips with rounded ends, plus stuffed ledges for thin platforms.
 func _draw_tiles() -> void:
-	if woolly:
-		_world_draw.texture_filter = Woolly.LINEAR
+	_world_draw.texture_filter = Woolly.LINEAR
+	if knit_level:
 		for w in Woolly.Data.WORLD:
 			_world_draw.draw_texture_rect(Woolly.tex(w[0]), Rect2(w[1], w[2], w[3], w[4]), false)
-		var bt := Woolly.tex("block")
-		for cell in _blocks:
-			_world_draw.draw_texture_rect(bt, Rect2(cell.x * TILE - 2.4, cell.y * TILE - 2.4, 20.8, 20.8), false)
-		return
+	else:
+		_draw_trees()
+		var mid := Woolly.tex("kit_%s_mid" % theme)
+		var cap := Woolly.tex("kit_%s_cap" % theme)
+		var one := Woolly.tex("kit_%s_one" % theme)
+		var ledge := Woolly.tex("kit_%s_ledge" % theme)
+		for cell in _cells:
+			var x: int = cell.x
+			var y: int = cell.y
+			var l := _solid_tile(x - 1, y)
+			var rr := _solid_tile(x + 1, y)
+			var at := Vector2(x * TILE, y * TILE)
+			var d := 0
+			while _solid_tile(x, y - d - 1) and d < 40:
+				d += 1
+			if d == 0 and not _solid_tile(x, y + 1):
+				var lh := ledge.get_height() / 7.0
+				if l or rr:
+					var c := (1 + x % 3) if l and rr else (0 if rr else 4)
+					_world_draw.draw_texture_rect_region(ledge, Rect2(at.x, at.y - 6.4, 16.05, lh), Rect2(c * 112, 0, 112, ledge.get_height()))
+				else:
+					_world_draw.draw_texture_rect_region(ledge, Rect2(at.x, at.y - 6.4, 8.05, lh), Rect2(0, 0, 56, ledge.get_height()))
+					_world_draw.draw_texture_rect_region(ledge, Rect2(at.x + 8, at.y - 6.4, 8, lh), Rect2(504, 0, 56, ledge.get_height()))
+				continue
+			var t := mid if l and rr else (one if not l and not rr else cap)
+			var col := x % 16 if t == mid else (0 if t == one or rr else 1)
+			if d == 0:
+				_world_draw.draw_texture_rect_region(t, Rect2(at.x, at.y - 8, 16.05, 24.05), Rect2(col * 112, 56, 112, 168))
+			else:
+				_world_draw.draw_texture_rect_region(t, Rect2(at.x, at.y, 16.05, 16.05), Rect2(col * 112, (2 + (d - 1) % 3) * 112, 112, 112))
+	var bt := Woolly.tex("block")
+	for cell in _blocks:
+		_world_draw.draw_texture_rect(bt, Rect2(cell.x * TILE - 2.4, cell.y * TILE - 2.4, 20.8, 20.8), false)
+
+
+## Scenery behind the path, placed from a fixed seed so every visit looks the same.
+func _draw_trees() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 100 + current_level
+	var next := 3
+	for x in level_w:
+		if x < next or x < 2 or x > level_w - 3:
+			continue
+		var y := -1
+		for yy in range(level_h / TILE - 1, 0, -1):
+			if _solid_tile(x, yy) and not _solid_tile(x, yy - 1):
+				y = yy
+				break
+		if y < 0 or not _solid_tile(x, y + 1) or not _solid_tile(x - 1, y) or not _solid_tile(x + 1, y):
+			continue
+		var foot := Vector2(x * TILE + 8, y * TILE + 1)
+		if rng.randf() < 0.72:
+			Woolly.draw_prop(_world_draw, "tree_" + theme, foot, rng.randf_range(0.85, 1.12), Color(0.90, 0.92, 0.95))
+			next = x + rng.randi_range(7, 13)
+		else:
+			Woolly.draw_prop(_world_draw, "yarnball", foot, rng.randf_range(1.0, 1.7), [Color.WHITE, Color(0.55, 0.9, 2.2), Color(1.1, 2.6, 0.9)][rng.randi() % 3])
+			next = x + rng.randi_range(4, 7)
+
+
+## Flowers, hazards and the finish sign: redrawn each frame so they sway and flicker.
+func _draw_deco() -> void:
+	var cam_x := _camera.position.x
 	for entry in _tiles:
 		var cell: Vector2i = entry[0]
 		var t: int = entry[1]
-		_world_draw.draw_texture_rect_region(TILES_W2_TEX if pond else TILES_TEX, Rect2(cell * TILE, Vector2(TILE, TILE)),
-			Rect2(t * TILE, 0, TILE, TILE))
+		if t == T_GRASS or t == T_DIRT or t == T_BLOCK or absf(cell.x * TILE - cam_x) > 180.0:
+			continue
+		var foot := Vector2(cell.x * TILE + 8, (cell.y + 1) * TILE)
+		var ph := cell.x * 1.7 + cell.y * 2.3
+		match t:
+			T_FLOWER:
+				Woolly.draw_prop(_deco, "flower%d" % (cell.x % 3), foot, 1.35, Color.WHITE, sin(_time * 2.0 + ph) * 0.08)
+			T_TUFT:
+				Woolly.draw_prop(_deco, "leaves", foot, 0.9, Color.WHITE, sin(_time * 1.6 + ph) * 0.06)
+			T_SPIKES:
+				Woolly.draw_prop(_deco, "spikes", foot, 1.0)
+			T_SIGN:
+				if not knit_level:
+					Woolly.draw_prop(_deco, "sign", foot, 1.2, Color.WHITE, sin(_time * 1.5) * 0.03)
+			T_FIREWALL:
+				var top := not _fire_walls.has(cell - Vector2i(0, 1))
+				if top and not _solid_tile(cell.x, cell.y - 1):
+					Woolly.draw_prop(_deco, "fire_top", foot - Vector2(0, 15), 1.0 + sin(_time * 11.0 + ph) * 0.10, Color(1.05, 1.05, 1.0), sin(_time * 7.0 + ph) * 0.14)
+				_deco.draw_texture_rect(Woolly.tex("fire"), Rect2(foot.x - 9.57 + sin(_time * 8.0 + ph) * 0.5, foot.y - 17.2, 19.14, 18.4), false, Color(1, 1, 1).lerp(Color(1.25, 1.15, 1.0), 0.5 + 0.5 * sin(_time * 9.0 + ph)))
+			T_VINEWALL:
+				_deco.draw_texture_rect(Woolly.tex("vines"), Rect2(foot.x - 9.57, foot.y - 17.2, 19.14, 18.4), false)
+				if not _vine_walls.has(cell - Vector2i(0, 1)) and not _solid_tile(cell.x, cell.y - 1):
+					Woolly.draw_prop(_deco, "leaves", foot - Vector2(0, 14), 0.8, Color.WHITE, sin(_time * 1.6 + ph) * 0.05)
+
+
+func _icon(ci: CanvasItem, n: String, r: Rect2) -> void:
+	ci.texture_filter = Woolly.LINEAR
+	ci.draw_texture_rect(Woolly.tex("ui_" + n), r, false)
 
 
 func _draw_hud() -> void:
-	_hud.draw_texture(BONE_TEX, Vector2(2 - ui_dx, 1))
-	PixelFont.draw_text(_hud, "X%d" % bones, Vector2(17 - ui_dx, 4))
-	_hud.draw_texture_rect_region(SPEAKER_TEX, Rect2(142 + ui_dx, 2, 16, 14), Rect2(0 if sound_on else 16, 0, 16, 14))
-	_hud.draw_texture(PAUSE_TEX, Vector2(122 + ui_dx, 2))
+	_hud.texture_filter = Woolly.LINEAR
+	_hud.draw_texture_rect_region(Woolly.tex("bone"), Rect2(1 - ui_dx, 0.5, 17, 17), Rect2(0, 0, 96, 96))
+	PixelFont.draw_text(_hud, "x%d" % bones, Vector2(18 - ui_dx, 5.5), Color.WHITE, true, 9)
+	_icon(_hud, "sound" if sound_on else "mute", Rect2(142 + ui_dx, 1.5, 16, 16))
+	_icon(_hud, "pause", Rect2(122 + ui_dx, 1.5, 16, 16))
 	if _build_label_t > 0.0:
-		PixelFont.draw_text(_hud, "BUILD " + build_id.to_upper(), Vector2(2, 137), Color(1, 1, 1, 0.8))
+		PixelFont.draw_text(_hud, "BUILD " + build_id, Vector2(3 - ui_dx, 136), Color(1, 1, 1, 0.85), true, 5)
 	if _banner_t > 0.0 and _banner != "":
-		var w := maxi(PixelFont.width(_banner), PixelFont.width(_banner_sub)) + 12
-		var h := 22 if _banner_sub != "" else 13
-		_hud.draw_rect(Rect2(roundf(VIEW.x / 2.0 - w / 2.0), 26, w, h), Color(0.094, 0.063, 0.125, 0.75))
-		PixelFont.draw_centered(_hud, _banner, VIEW.x / 2.0, 30, Color(0.973, 0.847, 0.251))
+		var w := maxf(PixelFont.width(_banner) * 11.0 / 7.0, PixelFont.width(_banner_sub) * 6.0 / 7.0) + 16.0
+		var h := 29.0 if _banner_sub != "" else 19.0
+		Woolly.panel(_hud, Rect2(VIEW.x / 2.0 - w / 2.0, 22, w, h), Color(0.80, 0.26, 0.24))
+		PixelFont.draw_centered(_hud, _banner, VIEW.x / 2.0, 28, Color(1.0, 0.90, 0.45), 11)
 		if _banner_sub != "":
-			PixelFont.draw_centered(_hud, _banner_sub, VIEW.x / 2.0, 39)
+			PixelFont.draw_centered(_hud, _banner_sub, VIEW.x / 2.0, 40, Color.WHITE, 6)
 
 
 func _draw_panel() -> void:
 	var top := VIEW.y
 	var h := view_h - top
-	_panel.draw_rect(Rect2(0, top, VIEW.x, h), Color(0.18, 0.16, 0.24))
-	_panel.draw_rect(Rect2(0, top, VIEW.x, 2), Color(0.094, 0.063, 0.125))
-	var dim := Color(0.62, 0.6, 0.72)
+	Woolly.panel(_panel, Rect2(-2, top, VIEW.x + 4, h + 4), Color(0.36, 0.27, 0.48), Color(1, 0.96, 0.86, 0.0), 0.0)
+	_panel.draw_rect(Rect2(0, top, VIEW.x, 1.2), Color(0.20, 0.13, 0.28))
+	for i in 40:
+		_panel.draw_line(Vector2(i * 4 + 0.8, top + 4), Vector2(i * 4 + 3.2, top + 4), Color(1, 0.96, 0.86, 0.8), 0.7, true)
+	var dim := Color(0.86, 0.80, 0.95)
 	if DisplayServer.is_touchscreen_available() or _force_touch():
-		PixelFont.draw_centered(_panel, "SWAP", 80, top + h * 0.66 + 27, dim)
+		PixelFont.draw_centered(_panel, "SWAP", 80, top + h * 0.66 + 26, dim, 6)
 	else:
-		PixelFont.draw_centered(_panel, "Z JUMP  X ATTACK  C SWAP  P SHOP", 80, top + h * 0.4, dim)
-	PixelFont.draw_centered(_panel, "TIGEY'S ADVENTURE" + ("  BUILD " + build_id.to_upper() if build_id != "" else ""), 80, view_h - 10, dim)
+		PixelFont.draw_centered(_panel, "Z JUMP  X ATTACK  C SWAP  P SHOP", 80, top + h * 0.4, dim, 6)
+	PixelFont.draw_centered(_panel, "TIGEY'S ADVENTURE" + ("  " + build_id if build_id != "" else ""), 80, view_h - 10, dim, 5)
+
+

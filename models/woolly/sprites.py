@@ -24,22 +24,49 @@ SETS = dict(run=[run(f) for f in range(12)], jump=JUMP, idle=[idle(f) for f in r
 def push(f): p = run(f*3); p.update(lean=.75, blink=1., armL=(.15, 1.45), armR=(.15, 1.5), bob=0, squash=.12, nod=.1, ear=-.5); return p
 EXTRA = dict(push=[push(f) for f in range(4)], hurt=[dict(squash=-.15, bob=.1, lean=-.4, armL=(1.9, .3), armR=(1.9, .3), legL=(.3, .2, .6), legR=(.05, .25, .5), blink=1, ear=.9, nod=-.3, tail=.8)])
 if len(sys.argv) > 1 and sys.argv[1] == "froggy": EXTRA["punch"] = [dict(lean=-.15, squash=.2, nod=-.25, armL=(.6, -.6), armR=(.6, -.6)), dict(lean=.55, squash=-.15, nod=.05, armL=(.7, -1.1), armR=(.7, -1.1), legR=(-.25, .03, -.4), legL=(.22, 0, 0))]
-def one(path, fn, pose, rot):
+def one(path, fn, pose, rot, spp=36):
     if os.path.exists(path): return
     yarn.RNG.bit_generator.state = np.random.default_rng(7).bit_generator.state
-    reset((SZ, SZ), PXU, (0, CZ), 36); fn(pose, empty(math.radians(rot))); shoot(path); print("DONE", path, flush=True)
-os.makedirs("/tmp/sp", exist_ok=True); who = sys.argv[1]
-if who in ("tigey", "froggy"):
-    fn = dict(tigey=tigey, froggy=froggy)[who]; q = dict(SETS); 
-    if who == "tigey": q["punch"] = PUNCH
-    q.update(EXTRA)
-    for k in ("push", "hurt", "run", "jump", "punch", "cheer", "idle"):
-        for i, p in enumerate(q.get(k, [])): one(f"/tmp/sp/{who}_{k}_{i:02d}.png", fn, p, 38 if k == "cheer" else 58)
-elif who == "pinky":
-    for i in range(12): one(f"/tmp/sp/pinky_hop_{i:02d}.png", pinky, hop(i), -48)
-    one("/tmp/sp/pinky_hit_00.png", pinky, dict(squash=-.2, armL=(2.2, .4), armR=(2.2, .4), ear=1.3, blink=1), -40)
-else:
-    for i in range(12):
-        reset((130, 130), PXU, (0, 0), 48); level.K = Bag(); level.bone((0, 0, 0), 28, .20); level.K.build("b", empty(i/12*2*pi), fuzz=3000, flen=.03); shoot(f"/tmp/sp/bone_{i:02d}.png")
-    for j, c in enumerate(("#d8423a", "#f0b72e", "#2f7fc4")): reset((80, 80), PXU, (0, 0), 48); level.K = Bag(); level.crochet_ball((0, 0, 0), .15, lin(c), 14); level.K.build("b", fuzz=3000, flen=.04); shoot(f"/tmp/sp/pom_{j}.png")
-    print("DONE props")
+    reset((SZ, SZ), PXU, (0, CZ), spp); fn(pose, empty(math.radians(rot))); shoot(path); print("DONE", path, flush=True)
+
+import cast2
+SPIN = [dict(lean=.1, squash=.18, armL=(1.5, .2), armR=(1.5, .2), tail=.5)]*8
+SHOOT = {"ellie": [dict(lean=-.2, squash=.15, nod=-.2, trunk=.35), dict(lean=.3, squash=-.1, trunk=1., armL=(.7, -.9), armR=(.7, -.9), legR=(-.2, .03, -.4), legL=(.2, 0, 0), ear=.8)],
+         "pan": [dict(lean=-.2, squash=.2, armL=(.6, -1.3), armR=(.3, .8), nod=.1), dict(lean=.45, squash=-.12, armL=(.15, 1.6), armR=(.6, -.9), legL=(-.25, .03, -.4), legR=(.28, 0, 0))]}
+BOSS = dict(idle=[idle(f*3) for f in range(4)], walk=[{**run(f, 8, .22), "ear": 0} for f in range(8)], crouch=[dict(squash=.7, bob=-.03, armL=(.5, -.9), armR=(.5, -.9), lean=.3, nod=.15)], up=[dict(squash=-.4, bob=.08, armL=(2.2, .4), armR=(2.2, .4), legL=(.15, .2, .3), legR=(-.15, .1, -.6), quack=.6)], down=[dict(squash=-.15, bob=.05, armL=(1.9, .2), armR=(1.9, .2), legL=(.22, .1, .5), legR=(.1, .1, .4), nod=.2)],
+            land=[dict(squash=.85, bob=-.04, armL=(1.3, .3), armR=(1.3, .3), legL=(.14, 0, .1), legR=(-.02, 0, .1), lean=.25, nod=.3, quack=1.)], hurt=EXTRA["hurt"], dizzy=[dict(squash=.35+.08*S(f*pi/2), lean=.15*S(f*pi/2), nod=.25+.2*C(f*pi/2), armL=(.6, .3), armR=(.6, .3), blink=1) for f in range(4)])
+def legacy(who):
+    if who in ("tigey", "froggy"):
+        fn = dict(tigey=tigey, froggy=froggy)[who]; q = dict(SETS); 
+        if who == "tigey": q["punch"] = PUNCH
+        q.update(EXTRA)
+        for k in ("push", "hurt", "run", "jump", "punch", "cheer", "idle"):
+            for i, p in enumerate(q.get(k, [])): one(f"/tmp/sp/{who}_{k}_{i:02d}.png", fn, p, 38 if k == "cheer" else 58)
+    elif who == "pinky":
+        for i in range(12): one(f"/tmp/sp/pinky_hop_{i:02d}.png", pinky, hop(i), -48)
+        one("/tmp/sp/pinky_hit_00.png", pinky, dict(squash=-.2, armL=(2.2, .4), armR=(2.2, .4), ear=1.3, blink=1), -40)
+    else:
+        for i in range(12):
+            reset((130, 130), PXU, (0, 0), 48); level.K = Bag(); level.bone((0, 0, 0), 28, .20); level.K.build("b", empty(i/12*2*pi), fuzz=3000, flen=.03); shoot(f"/tmp/sp/bone_{i:02d}.png")
+        for j, c in enumerate(("#d8423a", "#f0b72e", "#2f7fc4")): reset((80, 80), PXU, (0, 0), 48); level.K = Bag(); level.crochet_ball((0, 0, 0), .15, lin(c), 14); level.K.build("b", fuzz=3000, flen=.04); shoot(f"/tmp/sp/pom_{j}.png")
+        print("DONE props")
+
+if __name__ == "__main__":
+    os.makedirs("/tmp/sp", exist_ok=True); who = sys.argv[1]
+    if who in ("tangle", "dozey", "pan", "dino", "ellie"):
+        q = dict(run=SETS["run"], jump=JUMP, idle=[idle(f*1.5) for f in range(8)], cheer=[cheer(f*1.5) for f in range(8)], push=EXTRA["push"][:2], hurt=EXTRA["hurt"], punch=SHOOT.get(who, SPIN if who == "dino" else PUNCH))
+        for k in ("run", "jump", "punch", "hurt", "idle", "push", "cheer"):
+            for i, p in enumerate(q[k]): one(f"/tmp/sp/{who}_{k}_{i:02d}.png", getattr(cast2, who), p, (58+45*i if (who == "dino" and k == "punch") else 38 if k == "cheer" else 58), 24)
+    elif who in ("teddy", "quackers"):
+        PXU, SZ, CZ = 235, 800, 1.15
+        for k, l in BOSS.items():
+            for i, p in enumerate(l): one(f"/tmp/sp/{who}_{k}_{i:02d}.png", getattr(cast2, who), p, 50, 20)
+    elif who == "bunny":
+        for i in (0, 2, 4, 6, 10): one(f"/tmp/sp/bunny_hop_{i:02d}.png", cast2.bunny, hop(i), -48, 24)
+        one("/tmp/sp/bunny_hit_00.png", cast2.bunny, dict(squash=-.2, armL=(2.2, .4), armR=(2.2, .4), ear=.8, blink=1), -40, 24)
+    elif who == "jessica":
+        for i in range(4): one(f"/tmp/sp/jessica_sad_{i:02d}.png", cast2.jessica, dict(squash=.14+.05*S(i*pi/2), nod=.2, armL=(.5, 1.2), armR=(.5, 1.2), ear=-.5+.1*S(i*pi/2)), -40, 24)
+        for i in range(8): one(f"/tmp/sp/jessica_happy_{i:02d}.png", cast2.jessica, {**hop(i*1.5), "armL": (2., .4), "armR": (2., .4)}, -30, 24)
+    else:
+        legacy(who)
+

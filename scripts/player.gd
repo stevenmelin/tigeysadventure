@@ -134,14 +134,14 @@ func _draw_shield() -> void:
 		for k in 3:
 			var tt := fmod(t + k * 0.33, 1.0)
 			var p := Vector2(-facing * (4.0 + tt * 10.0) + (k - 1) * 3.0, -24.0 - sin(tt * PI) * 6.0 + tt * 8.0)
-			_shield_fx.draw_rect(Rect2(p, Vector2(2, 3)), Color(0.55, 0.8, 1.0, 1.0 - tt))
+			_shield_fx.draw_circle(p, 1.1, Color(0.55, 0.8, 1.0, 1.0 - tt), true, -1.0, true)
 	if leader() == "froggy" and _attack_t >= ATTACK_ACTIVE_FROM and _attack_t <= ATTACK_TIME - 0.06:
 		var k := clampf((_attack_t - ATTACK_ACTIVE_FROM) / 0.1, 0.0, 1.0)
 		var tip := Vector2(facing * (6.0 + TONGUE_LEN * k), -14.0)
 		_shield_fx.draw_line(Vector2(facing * 6.0, -14.0), tip, Color(0.94, 0.42, 0.55), 2.0)
 		_shield_fx.draw_circle(tip, 2.0, Color(0.94, 0.42, 0.55))
 	if member_hp.get(leader(), 1) > 1:
-		_shield_fx.draw_arc(Vector2(0, -12), 13.0, 0.0, TAU, 20, Color(0.55, 0.8, 1.0, 0.75), 1.0)
+		_shield_fx.draw_arc(Vector2(0, -12), 13.0, 0.0, TAU, 40, Color(0.75, 0.92, 1.0, 0.38), 0.9, true)
 
 
 ## Two-ply yarn tongue with a pom-pom tip; shoots out, wobbles, snaps back.
@@ -426,6 +426,8 @@ func _animate(delta: float) -> void:
 		var pose := "hurt" if _hurt_t > 0.0 or dead else ("cheer" if main.is_won() and is_on_floor() else ("push" if pushing else ""))
 		puppet.update(delta, velocity, is_on_floor(), pose, _attack_t)
 		_sprite.flip_h = facing < 0
+		if pushing:
+			_shield_fx.queue_redraw()
 		return
 	var f: int
 	if _hurt_t > 0.0 or dead:
@@ -447,6 +449,4 @@ func _animate(delta: float) -> void:
 		f = F_IDLE[int(_anim_t * 1.6) % F_IDLE.size()]
 	_sprite.frame = f
 	_sprite.rotation = facing * 0.14 if pushing else 0.0
-	if pushing:
-		_shield_fx.queue_redraw()
 	_sprite.flip_h = (facing < 0) != (leader() == "dino" and is_attacking() and int(_attack_t * 20.0) % 2 == 0)

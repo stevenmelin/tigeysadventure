@@ -8,8 +8,7 @@ extends Node2D
 
 const PixelFont := preload("res://scripts/pixel_font.gd")
 const HeroScript := preload("res://scripts/player.gd")
-const ICONS_TEX := preload("res://assets/shop_icons.png")
-const BONE_TEX := preload("res://assets/bone.png")
+const Woolly := preload("res://scripts/woolly.gd")
 
 # Order MUST match SHOP_ICONS in tools/make_art.py (icon frame = index)
 const ITEMS := [
@@ -23,13 +22,14 @@ const CLOSE_RECT := Rect2(126, 125, 28, 14)
 const MENU := ["RESUME", "WORLD MAP", "BONE SHOP", "SOUND", "RESTART LEVEL"]
 const MENU_Y := 32
 const MENU_H := 16
-const START_RECT := Rect2(46, 118, 68, 18)
+const START_RECT := Rect2(42, 122, 76, 18)
+const PLAY_RECT := Rect2(102, 121, 54, 19)
 
 const MAP_NODES := [
 	{"idx": 0, "code": "1-1", "name": "RAINFOREST", "pos": Vector2(22, 84), "boss": false},
 	{"idx": 1, "code": "1-2", "name": "WATERFALL CLIMB", "pos": Vector2(52, 64), "boss": false},
 	{"idx": 2, "code": "1-3", "name": "VINE CANOPY", "pos": Vector2(82, 82), "boss": false},
-	{"idx": 3, "code": "1-4", "name": "EMBER RIDGE", "pos": Vector2(110, 58), "boss": false},
+	{"idx": 3, "code": "1-4", "name": "SNOWY RIDGE", "pos": Vector2(110, 58), "boss": false},
 	{"idx": 4, "code": "1-5", "name": "BIG TEDDY LAIR", "pos": Vector2(138, 40), "boss": true},
 	{"idx": 5, "code": "2-1", "name": "LILY POND", "pos": Vector2(36, 80), "boss": false},
 	{"idx": 6, "code": "2-2", "name": "QUACKERS SWAMP", "pos": Vector2(118, 50), "boss": true},
@@ -40,9 +40,9 @@ var mode := "none"     # none / title / select / map / pause / shop
 var _sel := 0
 var _armed := -1
 ## Start Screen: CONTINUE keeps cleared levels / bones / upgrades; NEW GAME wipes them (press twice if a save exists).
-const TITLE_BTNS := [Rect2(10, 111, 68, 13), Rect2(82, 111, 68, 13), Rect2(10, 95, 140, 13)]   # Continue, New Game, Knitted World
-const HUDDLE := [["dozey", 34, 74, false], ["pan", 58, 70, false], ["froggy", 94, 70, true], ["dino", 118, 74, true],
-	["tangle", 46, 86, false], ["tigey", 70, 88, false], ["ellie", 92, 88, true]]
+const TITLE_BTNS := [Rect2(14, 112, 64, 14), Rect2(82, 112, 64, 14), Rect2(33, 129, 94, 12)]   # Continue, New Game, bonus level
+const HUDDLE := [["dozey", 20, 108, false, 1.45], ["pan", 60, 107, false, 1.42], ["froggy", 100, 107, true, 1.42], ["dino", 141, 108, true, 1.45],
+	["tangle", 40, 109.5, false, 1.50], ["tigey", 80, 110, false, 1.62], ["ellie", 121, 109.5, true, 1.50]]
 
 
 func _title_choose(i: int) -> void:
@@ -121,7 +121,7 @@ func _confirm_select() -> void:
 
 func _enter_map_level(idx: int) -> void:
 	if not main.is_level_unlocked(idx):
-		_flash("LOCKED! BEAT PREVIOUS LEVEL")
+		_flash("BEAT THE LAST LEVEL FIRST")
 		return
 	main.start_level(idx)
 	close()
@@ -131,8 +131,10 @@ func _process(delta: float) -> void:
 	if mode == "none":
 		return
 	_opened_t = maxf(_opened_t - delta, 0.0)
-	if mode == "title":
-		queue_redraw()   # huddle bob
+	if mode == "map":
+		_update_walk(delta)
+	if mode in ["title", "select", "map"]:
+		queue_redraw()   # the toys keep moving
 	if _msg_t > 0.0:
 		_msg_t -= delta
 		if _msg_t <= 0.0:
@@ -223,16 +225,15 @@ func _input(event: InputEvent) -> void:
 				_title_choose(i)
 				return
 		return
-		return
 	if mode == "select":
 		for i in HeroScript.SHORT_RANGE.size():
-			if Rect2(6 + i * 37, 28, 35, 34).has_point(at):
+			if Rect2(6 + i * 37, 27, 35, 39).has_point(at):
 				_short_idx = i
 				_select_row = 0
 				queue_redraw()
 				return
 		for i in HeroScript.LONG_RANGE.size():
-			if Rect2(6 + i * 50, 78, 47, 34).has_point(at):
+			if Rect2(6 + i * 50, 78, 47, 39).has_point(at):
 				_long_idx = i
 				_select_row = 1
 				queue_redraw()
@@ -255,7 +256,7 @@ func _input(event: InputEvent) -> void:
 					_map_idx = n.idx
 					queue_redraw()
 				return
-		if START_RECT.has_point(at):
+		if PLAY_RECT.has_point(at):
 			_enter_map_level(_map_idx)
 		return
 	if mode == "pause":
@@ -335,130 +336,195 @@ func _buy(i: int) -> void:
 	queue_redraw()
 
 
+const CREAM := Color(1.0, 0.96, 0.86)
+const GOLD := Color(1.0, 0.86, 0.36)
+const DIM := Color(0.80, 0.74, 0.86)
+const F_GREEN := Color(0.27, 0.58, 0.28)
+const F_RED := Color(0.80, 0.27, 0.24)
+const F_BLUE := Color(0.24, 0.48, 0.74)
+const F_PLUM := Color(0.40, 0.30, 0.52)
+const F_GRAY := Color(0.46, 0.43, 0.52)
+
+
+func _btn(r: Rect2, label: String, on: bool, col := F_BLUE, size := 7) -> void:
+	Woolly.panel(self, r.grow(0.8) if on else r, F_GREEN if on else col, GOLD if on else Color(CREAM, 0.7))
+	PixelFont.draw_centered(self, label, r.get_center().x, r.get_center().y - 2.7, Color.WHITE, size)
+
+
+func _t() -> float:
+	return Time.get_ticks_msec() / 1000.0
+
+
+## The knitted jungle, used behind the title and character select.
+func _scene(ground_y: float) -> void:
+	texture_filter = Woolly.LINEAR
+	var x0: float = -main.ui_dx
+	var wd: float = main.VIEW.x + main.ui_dx * 2.0
+	for l in [["sky", 3.0], ["far", 5.0], ["mid", 9.0]]:
+		var t := Woolly.tex(l[0])
+		var w := 256.934 * 1.12
+		var off := fmod(_t() * l[1], w)
+		for i in 3:
+			draw_texture_rect(t, Rect2(x0 - off + i * w, -14, w + 0.1, w * t.get_height() / t.get_width()), false)
+	var k := Woolly.tex("kit_jungle_mid")
+	for i in ceili(wd / 256.0) + 1:
+		var gh: float = main.VIEW.y - ground_y + 8.0      # stop at the edge of the phone's button panel
+		draw_texture_rect_region(k, Rect2(x0 + i * 256.0, ground_y - 8, 256.05, gh), Rect2(0, 56, 1792, gh * 7.0))
+
+
 func _draw() -> void:
 	if mode == "none":
 		return
+	texture_filter = Woolly.LINEAR
 	var h: float = main.VIEW.y
-	draw_rect(Rect2(-main.ui_dx, 0, main.VIEW.x + main.ui_dx * 2.0, h), Color(0.094, 0.063, 0.125, 0.94))
-	var yellow := Color(0.973, 0.847, 0.251)
-	var dim := Color(0.62, 0.6, 0.72)
-	if mode == "title":
-		draw_rect(Rect2(4, 4, 152, 124), Color(0.30, 0.62, 0.48))
-		draw_rect(Rect2(4, 92, 152, 36), Color(0.36, 0.26, 0.18))
-		draw_rect(Rect2(4, 4, 152, 124), yellow, false)
-		PixelFont.draw_centered(self, "TIGEY'S", 80, 10, yellow)
-		PixelFont.draw_centered(self, "ADVENTURE", 80, 20, Color.WHITE)
-		for m in HUDDLE:
-			if not HeroScript.TEXTURES.has(m[0]):
-				continue
-			var bob := 1.0 if int(Time.get_ticks_msec() / 400 + m[1]) % 2 == 0 else 0.0
-			draw_set_transform(Vector2(m[1], m[2] - 28 + bob), 0.0, Vector2(-1, 1) if m[3] else Vector2.ONE)
-			draw_texture_rect_region(HeroScript.TEXTURES[m[0]], Rect2(-14, 0, 28, 28), Rect2(0, 0, 28, 28))
+	if mode == "title" or mode == "select":
+		_scene(108 if mode == "title" else 116)
+	else:
+		draw_rect(Rect2(-main.ui_dx, 0, main.VIEW.x + main.ui_dx * 2.0, h), Color(0.14, 0.08, 0.20, 0.72 if mode != "map" else 1.0))
+	match mode:
+		"title": _draw_title()
+		"select": _draw_select()
+		"map": _draw_map()
+		"pause": _draw_pause()
+		"shop": _draw_shop()
+
+
+func _draw_title() -> void:
+	var f := int(_t() * 9.0)
+	for i in HUDDLE.size():
+		var m: Array = HUDDLE[i]
+		draw_set_transform(Vector2(m[1], m[2] - 0.5), 0.0, Vector2(1.0, 0.3))
+		draw_circle(Vector2.ZERO, 7.5 * m[4], Color(0.05, 0.02, 0.12, 0.25))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		var labels := ["CONTINUE", "NEW GAME", "PLAY KNITTED WORLD"]
-		for i in 3:
-			var r: Rect2 = TITLE_BTNS[i]
-			draw_rect(r, Color(0.2, 0.55, 0.3) if i == _sel else Color(0.22, 0.2, 0.3))
-			draw_rect(r, yellow if i == _sel else dim, false)
-			PixelFont.draw_centered(self, labels[i], r.get_center().x, r.position.y + 4, Color.WHITE)
-		if _msg != "":
-			PixelFont.draw_centered(self, _msg, 80, 30, yellow)
-		if main.build_id != "":
-			PixelFont.draw_centered(self, "BUILD " + main.build_id.to_upper(), 80, 124, dim)
+		var cheer := fmod(_t() + i * 1.3, 9.1) < 1.6
+		Woolly.draw_toy(self, m[0], "cheer" if cheer else "idle", int(_t() * 13.0) if cheer else f + i * 3, Vector2(m[1], m[2]), m[4], m[3])
+	var logo := Woolly.tex("ui_logo")
+	var w := 124.0 * (1.0 + 0.012 * sin(_t() * 1.8))
+	var lh := w * logo.get_height() / logo.get_width()
+	draw_texture_rect(logo, Rect2(80 - w / 2.0, 31 - lh / 2.0, w, lh), false)
+	var labels := ["CONTINUE", "NEW GAME", "BONUS: KNITTED WORLD"]
+	for i in 3:
+		_btn(TITLE_BTNS[i], labels[i], i == _sel, [F_BLUE, F_RED, F_PLUM][i], 7 if i < 2 else 6)
+	if _msg != "":
+		Woolly.panel(self, Rect2(20, 58, 120, 14), F_RED)
+		PixelFont.draw_centered(self, _msg, 80, 62.3, Color.WHITE, 7)
+	if main.build_id != "":
+		PixelFont.draw_text(self, main.build_id, Vector2(3 - main.ui_dx, 137.5), Color(1, 1, 1, 0.7), true, 4)
+
+
+func _card(r: Rect2, cid: String, on: bool, row_on: bool) -> void:
+	Woolly.panel(self, r.grow(1.0) if on else r, (F_GREEN if row_on else F_BLUE) if on else F_PLUM, GOLD if on else Color(CREAM, 0.45))
+	Woolly.draw_toy(self, cid, "cheer" if on else "idle", int(_t() * (13.0 if on else 9.0)), Vector2(r.get_center().x, r.end.y - 8.0), 0.92)
+	PixelFont.draw_centered(self, cid, r.get_center().x, r.end.y - 7.6, GOLD if on else CREAM, 6)
+
+
+func _draw_select() -> void:
+	Woolly.panel(self, Rect2(34, 2, 92, 13), F_RED)
+	PixelFont.draw_centered(self, "CHOOSE 2 BUDDIES", 80, 5.6, Color.WHITE, 8)
+	PixelFont.draw_centered(self, "SHORT RANGE: PUNCH!", 80, 18.5, GOLD if _select_row == 0 else CREAM)
+	for i in HeroScript.SHORT_RANGE.size():
+		_card(Rect2(6 + i * 37, 27, 35, 39), HeroScript.SHORT_RANGE[i], i == _short_idx, _select_row == 0)
+	PixelFont.draw_centered(self, "LONG RANGE: SPIT & THROW!", 80, 69.5, GOLD if _select_row == 1 else CREAM)
+	for i in HeroScript.LONG_RANGE.size():
+		_card(Rect2(6 + i * 50, 78, 47, 39), HeroScript.LONG_RANGE[i], i == _long_idx, _select_row == 1)
+	_btn(START_RECT, "WORLD MAP", true, F_GREEN, 8)
+
+
+## World map: the leader walks between the buttons, seen from the front, side and back.
+var _walk := Vector2.INF
+var _walk_dir := "front"
+var _walk_flip := false
+
+
+func _update_walk(delta: float) -> void:
+	var goal: Vector2 = MAP_NODES[_map_idx].pos
+	if _walk == Vector2.INF or _walk_world != MAP_NODES[_map_idx].code[0]:
+		_walk = goal
+		_walk_world = MAP_NODES[_map_idx].code[0]
+	var d := goal - _walk
+	if d.length() < 0.6:
+		_walk = goal
+		_walk_dir = "front"
 		return
-	if mode == "select":
-		PixelFont.draw_centered(self, "CHOOSE 2 BUDDIES", 80, 6, yellow)
-		PixelFont.draw_centered(self, "1 SHORT RANGE (PUNCH)", 80, 19, yellow if _select_row == 0 else dim)
-		for i in HeroScript.SHORT_RANGE.size():
-			var cid: String = HeroScript.SHORT_RANGE[i]
-			var r := Rect2(6 + i * 37, 28, 35, 34)
-			draw_rect(r, Color(0.22, 0.2, 0.3))
-			draw_rect(r, yellow if i == _short_idx else Color(0.4, 0.38, 0.5), false)
-			draw_texture_rect_region(HeroScript.TEXTURES[cid], Rect2(r.position.x + 3, r.position.y + 1, 28, 28), Rect2(0, 0, 28, 28))
-			PixelFont.draw_centered(self, cid.to_upper(), r.position.x + 17, r.position.y + 27, yellow if i == _short_idx else Color.WHITE)
-		PixelFont.draw_centered(self, "1 LONG RANGE (SPIT)", 80, 69, yellow if _select_row == 1 else dim)
-		for i in HeroScript.LONG_RANGE.size():
-			var cid: String = HeroScript.LONG_RANGE[i]
-			var r := Rect2(6 + i * 50, 78, 47, 34)
-			draw_rect(r, Color(0.22, 0.2, 0.3))
-			draw_rect(r, yellow if i == _long_idx else Color(0.4, 0.38, 0.5), false)
-			draw_texture_rect_region(HeroScript.TEXTURES[cid], Rect2(r.position.x + 9, r.position.y + 1, 28, 28), Rect2(0, 0, 28, 28))
-			PixelFont.draw_centered(self, cid.to_upper(), r.position.x + 23, r.position.y + 27, yellow if i == _long_idx else Color.WHITE)
-		draw_rect(START_RECT, Color(0.2, 0.55, 0.3))
-		draw_rect(START_RECT, yellow, false)
-		PixelFont.draw_centered(self, "WORLD MAP", 80, 124, Color.WHITE)
-		return
-	if mode == "map":
-		draw_rect(Rect2(6, 18, 148, 94), Color(0.18, 0.42, 0.58))
-		draw_rect(Rect2(12, 24, 136, 80), Color(0.26, 0.58, 0.30))
-		draw_rect(Rect2(114, 24, 34, 34), Color(0.45, 0.25, 0.25))  # boss fortress corner
-		var wcur: String = MAP_NODES[_map_idx].code.substr(0, 1)
-		if wcur == "2":
-			draw_rect(Rect2(12, 24, 136, 80), Color(0.30, 0.62, 0.70))
-		PixelFont.draw_centered(self, "WORLD %s MAP" % wcur, 80, 6, yellow)
-		draw_rect(Rect2(114, 2, 44, 13), Color(0.2, 0.55, 0.3))
-		PixelFont.draw_centered(self, "WORLD 2" if wcur == "1" else "WORLD 1", 136, 5, Color.WHITE)
-		for i in MAP_NODES.size() - 1:
-			if MAP_NODES[i].code.substr(0, 1) != wcur or MAP_NODES[i + 1].code.substr(0, 1) != wcur:
-				continue
-			draw_line(MAP_NODES[i].pos, MAP_NODES[i + 1].pos, yellow if main.is_level_unlocked(i + 1) else dim, 2.0)
-		for n in MAP_NODES:
-			if n.code.substr(0, 1) != wcur:
-				continue
-			var unlocked: bool = main.is_level_unlocked(n.idx)
-			var cleared: bool = main.cleared_levels.has(n.idx)
-			var col := yellow if cleared else (Color(0.95, 0.3, 0.3) if n.boss and unlocked else (Color(0.9, 0.45, 0.35) if unlocked else Color(0.35, 0.35, 0.45)))
-			draw_circle(n.pos, 6.5, Color(0.094, 0.063, 0.125))
-			draw_circle(n.pos, 4.5, col)
-			if n.idx == _map_idx:
-				draw_arc(n.pos, 8.5, 0.0, TAU, 16, Color.WHITE, 1.5)
-				draw_texture_rect_region(HeroScript.TEXTURES[main.selected_short], Rect2(n.pos.x - 14, n.pos.y - 26, 28, 28), Rect2(0, 0, 28, 28))
-			PixelFont.draw_centered(self, n.code, n.pos.x, n.pos.y + 8, Color.WHITE if unlocked else dim)
-		var cur: Dictionary = MAP_NODES[_map_idx]
-		var tag := " (BOSS)" if cur.boss else ""
-		if not main.is_level_unlocked(cur.idx):
-			tag = " (LOCKED)"
-		PixelFont.draw_centered(self, cur.name + tag, 80, 104, yellow if main.is_level_unlocked(cur.idx) else dim)
-		draw_rect(START_RECT, Color(0.2, 0.55, 0.3) if main.is_level_unlocked(cur.idx) else Color(0.3, 0.3, 0.35))
-		draw_rect(START_RECT, yellow, false)
-		PixelFont.draw_centered(self, "PLAY!", 80, 124, Color.WHITE)
-		if _msg != "":
-			PixelFont.draw_centered(self, _msg, 80, 137, yellow)
-		return
-	if mode == "pause":
-		PixelFont.draw_centered(self, "PAUSED", 80, 16, yellow)
-		for i in MENU.size():
-			var y: float = MENU_Y + i * (MENU_H + 3)
-			var label: String = MENU[i]
-			if label == "SOUND":
-				label = "SOUND: " + ("ON" if main.sound_on else "OFF")
-			draw_rect(Rect2(24, y, 112, MENU_H), Color(0.22, 0.2, 0.3))
-			draw_rect(Rect2(24, y, 112, MENU_H), yellow if i == _sel else Color(0.4, 0.38, 0.5), false)
-			var col := Color(1, 0.55, 0.55) if MENU[i] == "RESTART LEVEL" else Color.WHITE
-			PixelFont.draw_centered(self, label, 80, y + 6, col)
-		var phint := "TAP TO CHOOSE" if DisplayServer.is_touchscreen_available() or main._force_touch() else "LEFT/RIGHT  A CHOOSE  B RESUME"
-		PixelFont.draw_centered(self, _msg if _msg != "" else phint, 80, 134, yellow if _msg != "" else dim)
-		return
-	PixelFont.draw_text(self, "BONE SHOP", Vector2(8, 7), yellow)
-	draw_texture(BONE_TEX, Vector2(92, 3))
-	PixelFont.draw_text(self, "X%d" % main.bones, Vector2(107, 7))
-	draw_rect(CLOSE_RECT, Color(0.35, 0.16, 0.22))
-	draw_rect(CLOSE_RECT, Color(1, 0.45, 0.45), false)
-	PixelFont.draw_centered(self, "DONE", 140, 129, Color(1, 0.65, 0.65))
+	_walk += d.normalized() * minf(62.0 * delta, d.length())
+	_walk_flip = d.x < 0.0
+	_walk_dir = "side" if absf(d.x) > absf(d.y) * 1.15 else ("back" if d.y < 0.0 else "front")
+
+
+var _walk_world := ""
+
+
+func _draw_map() -> void:
+	var wcur: String = MAP_NODES[_map_idx].code[0]
+	var quilt := Woolly.tex("ui_map" + wcur)
+	draw_texture_rect(quilt, Rect2(0, 18, 160, 100), false)
+	if main.ui_dx > 0.0:   # widescreen: the quilt carries on past both edges
+		var dx: float = main.ui_dx
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2(-1, 1))      # mirrored, so the squares line up at the seam
+		draw_texture_rect_region(quilt, Rect2(0, 18, dx, 100), Rect2(0, 0, dx * 7.0, 700), Color(0.55, 0.52, 0.62))
+		draw_set_transform(Vector2(320, 0), 0.0, Vector2(-1, 1))
+		draw_texture_rect_region(quilt, Rect2(160 - dx, 18, dx, 100), Rect2(1120 - dx * 7.0, 0, dx * 7.0, 700), Color(0.55, 0.52, 0.62))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	for n in MAP_NODES:
+		if n.code[0] != wcur:
+			continue
+		var unlocked: bool = main.is_level_unlocked(n.idx)
+		if not unlocked:
+			draw_circle(n.pos, 5.6, Color(0.25, 0.22, 0.32, 0.72), true, -1.0, true)
+		elif main.cleared_levels.has(n.idx):
+			draw_circle(n.pos, 5.6, Color(0.30, 0.85, 0.35, 0.55), true, -1.0, true)
+		if n.idx == _map_idx:
+			draw_arc(n.pos, 7.4 + sin(_t() * 5.0) * 0.6, 0.0, TAU, 32, Color.WHITE, 1.1, true)
+		PixelFont.draw_centered(self, n.code, n.pos.x, n.pos.y + 7.0, Color.WHITE if unlocked else DIM, 7)
+	if _walk != Vector2.INF:
+		draw_set_transform(_walk + Vector2(0, -0.5), 0.0, Vector2(1.0, 0.45))
+		draw_circle(Vector2.ZERO, 5.5, Color(0.05, 0.02, 0.12, 0.3))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		Woolly.draw_toy(self, "map_" + main.selected_short, _walk_dir, int(_t() * 9.0) if _walk_dir != "front" or _walk != MAP_NODES[_map_idx].pos else int(_t() * 2.0) * 2, _walk + Vector2(0, 1), 1.0, _walk_flip)
+	var cur: Dictionary = MAP_NODES[_map_idx]
+	var open_: bool = main.is_level_unlocked(cur.idx)
+	Woolly.panel(self, Rect2(4, 2, 84, 14), F_PLUM)
+	PixelFont.draw_centered(self, "WORLD %s" % wcur, 46, 6, GOLD, 8)
+	_btn(Rect2(112, 2, 44, 14), "WORLD 2" if wcur == "1" else "WORLD 1", false, F_BLUE)
+	Woolly.panel(self, Rect2(4, 121, 92, 19), F_PLUM)
+	PixelFont.draw_centered(self, _msg if _msg != "" else cur.name, 50, 125, GOLD if _msg != "" or open_ else DIM, 7 if _msg == "" else 6)
+	PixelFont.draw_centered(self, "LOCKED" if not open_ else ("BOSS LEVEL" if cur.boss else ("CLEARED" if main.cleared_levels.has(cur.idx) else "NEW!")), 50, 132.5, CREAM, 5)
+	_btn(PLAY_RECT, "PLAY!", open_, F_GRAY, 10)
+
+
+func _draw_pause() -> void:
+	Woolly.panel(self, Rect2(16, 8, 128, 122), F_PLUM)
+	PixelFont.draw_centered(self, "PAUSED", 80, 16, GOLD, 12)
+	for i in MENU.size():
+		var y: float = MENU_Y + i * (MENU_H + 3)
+		var label: String = MENU[i]
+		if label == "SOUND":
+			label = "SOUND: " + ("ON" if main.sound_on else "OFF")
+		_btn(Rect2(24, y, 112, MENU_H), label, i == _sel, F_RED if MENU[i] == "RESTART LEVEL" else F_BLUE, 8)
+	var hint := "TAP TO CHOOSE" if DisplayServer.is_touchscreen_available() or main._force_touch() else "LEFT/RIGHT  A CHOOSE  B RESUME"
+	PixelFont.draw_centered(self, _msg if _msg != "" else hint, 80, 134, GOLD if _msg != "" else CREAM, 6)
+
+
+func _draw_shop() -> void:
+	Woolly.panel(self, Rect2(3, 2, 154, 17), F_RED)
+	PixelFont.draw_text(self, "BONE SHOP", Vector2(9, 7.2), GOLD, true, 10)
+	draw_texture_rect_region(Woolly.tex("bone"), Rect2(108, 2, 17, 17), Rect2(0, 0, 96, 96))
+	PixelFont.draw_text(self, "x%d" % main.bones, Vector2(126, 7.5), Color.WHITE, true, 9)
+	_btn(CLOSE_RECT, "DONE", false, F_RED)
 	for i in ITEMS.size():
 		var it: Dictionary = ITEMS[i]
 		var y: float = CARD_Y[i]
-		var owned: bool = main.has_upgrade(it.id)
-		draw_rect(Rect2(8, y, 144, CARD_H), Color(0.22, 0.2, 0.3))
-		draw_rect(Rect2(8, y, 144, CARD_H), yellow if i == _sel else Color(0.4, 0.38, 0.5), false)
-		draw_texture_rect_region(ICONS_TEX, Rect2(12, y + 7, 16, 16), Rect2(i * 16, 0, 16, 16))
-		PixelFont.draw_text(self, it.name, Vector2(33, y + 5), Color.WHITE)
-		PixelFont.draw_text(self, "FOR " + it.who, Vector2(33, y + 13), dim)
-		PixelFont.draw_text(self, it.desc, Vector2(33, y + 21), dim)
-		if owned:
-			PixelFont.draw_text(self, "OWNED", Vector2(127, y + 5), Color(0.5, 0.9, 0.5))
+		Woolly.panel(self, Rect2(8, y, 144, CARD_H), F_GREEN if i == _sel else F_PLUM, GOLD if i == _sel else Color(CREAM, 0.5))
+		var ic := Woolly.tex(["zap", "fire_top", "ui_shield"][i])
+		var sz := ic.get_size() * 20.0 / maxf(ic.get_width(), ic.get_height())
+		draw_texture_rect(ic, Rect2(Vector2(22, y + 15) - sz / 2.0, sz), false)
+		PixelFont.draw_text(self, it.name, Vector2(36, y + 5), Color.WHITE, true, 8)
+		PixelFont.draw_text(self, "FOR " + it.who, Vector2(36, y + 13), GOLD, true, 5)
+		PixelFont.draw_text(self, it.desc, Vector2(36, y + 20.5), CREAM, true, 5)
+		if main.has_upgrade(it.id):
+			PixelFont.draw_text(self, "OWNED", Vector2(124, y + 6), Color(0.65, 1.0, 0.6), true, 6)
 		else:
-			draw_texture(BONE_TEX, Vector2(119, y + 1))
-			PixelFont.draw_text(self, "%d" % it.cost, Vector2(135, y + 5), yellow)
+			draw_texture_rect_region(Woolly.tex("bone"), Rect2(119, y + 2, 14, 14), Rect2(0, 0, 96, 96))
+			PixelFont.draw_text(self, "%d" % it.cost, Vector2(134, y + 6), GOLD, true, 9)
 	var hint := "TAP TWICE TO BUY" if DisplayServer.is_touchscreen_available() or main._force_touch() else "LEFT/RIGHT  A BUY  B CLOSE"
-	PixelFont.draw_text(self, _msg if _msg != "" else hint, Vector2(8, 129), yellow if _msg != "" else dim)
+	PixelFont.draw_text(self, _msg if _msg != "" else hint, Vector2(10, 129), GOLD if _msg != "" else CREAM, true, 6)

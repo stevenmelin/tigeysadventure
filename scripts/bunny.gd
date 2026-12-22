@@ -54,7 +54,7 @@ func _ready() -> void:
 	if main.woolly:
 		_sprite.hframes = 1
 		puppet = Woolly.Puppet.new(_sprite)
-		puppet.set_who("pinky")
+		puppet.set_who("pinky" if pinky else "bunny")
 
 
 func body_rect() -> Rect2:
@@ -139,6 +139,11 @@ func _die() -> void:
 	queue_free()
 
 
+## Pinky has the full 12-frame hop; the grumpy bunny has just its 5 key poses.
+func _hop_frame(key: int) -> void:
+	puppet.show("hop", [0, 2, 4, 6, 10][key] if pinky else key)
+
+
 func _animate_puppet(delta: float) -> void:
 	var on_floor := is_on_floor()
 	if on_floor and not puppet.was_floor:
@@ -147,16 +152,16 @@ func _animate_puppet(delta: float) -> void:
 		puppet.kick(3.0)
 	puppet.was_floor = on_floor
 	puppet.springs(delta, sin(_anim_t * 4.0) * 0.03)
-	_sprite.flip_h = dir > 0      # Pinky was rendered facing left
+	_sprite.flip_h = dir > 0      # rendered facing left
 	if hurt_t > 0.0:
 		puppet.show("hit", 0)
 		_sprite.modulate = Color(1, 0.7, 0.7) if int(hurt_t * 30.0) % 2 == 0 else Color.WHITE
 		return
 	_sprite.modulate = Color.WHITE
 	if not on_floor:
-		puppet.show("hop", 2 if velocity.y < -90.0 else (4 if velocity.y < 0.0 else 6))
+		_hop_frame(1 if velocity.y < -90.0 else (2 if velocity.y < 0.0 else 3))
 	else:
-		puppet.show("hop", 10 if _crouch > 0.0 else 0)
+		_hop_frame(4 if _crouch > 0.0 else 0)
 
 
 func _animate(delta: float) -> void:

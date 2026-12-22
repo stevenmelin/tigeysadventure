@@ -126,16 +126,17 @@ def pinky(p, root, q=1.):
     p = {**REST, **p}; sq = p["squash"]; wide = 1+sq*.2; Z = lambda z: .2+(z-.2)*(1-sq*.3)+p["bob"]
     pile(tube([(0, 0, Z(z)) for z in (.16, .45, .72, .9)], [(0, .30*wide), (.4, .36*wide), (1, .22)], [(0, .28), (.4, .32), (1, .2)], nu=56), 24000, solid(PK), root, "pb", .06, 31, q=q, clump=1.2, spread=.6)
     c = np.array([0, -.03, Z(1.08)]); pile(ell(c, (.36, .33, .31), None, 48, 30), 24000, solid(PK), root, "ph", .06, 32, q=q, clump=1.2, spread=.6)
-    pile(ell(c+[0, -.25, -.07], (.17, .13, .12)), 7000, solid(PW), root, "pm", .035, 33, q=q)
+    pile(ell(c+[0, -.25, -.07], (.17, .13, .12)), 7000, solid(p.get("muz", PW)), root, "pm", .035, 33, q=q)
     G, B = Bag(), Bag()
     for g in (-1, 1):
         e = p["ear"]; d = lambda t: np.array([g*(.20+.30*t+e*.42*t), .02, .24-(1-e*1.35)*.72*t**1.3+.12*math.sin(t*3.1)])
+        if p.get("up"): d = lambda t: np.array([g*(.13+.10*t+(.28*e+.06)*t*t), .02+.10*t*t*max(0, e), .22+.74*t-.25*abs(e)*t*t])
         E = tube([c+d(t) for t in (0, .25, .5, .75, 1)], [(0, .085), (.6, .15), (1, .13)], .062, front=(g*.35, -1, 0), nu=40)
         pile(E, 13000, lambda u, w, v: np.where(((np.abs(u) < 1.15) & (w > .15) & (w < .95))[..., None], PW, PK), root, f"pe{g}", .045, 34+g, q=q, clump=1.)
         pile(ell((g*.19, -.20, .10+max(0, p["bob"])), (.135, .23, .105)), 8000, lambda u, w, v: np.where((np.abs(u) < 1.0)[..., None], PW, PK), root, f"pf{g}", .045, 37+g, q=q)
         pile(tube(arm(g, (g*.24, -.02, Z(.80)), *p["armL" if g < 0 else "armR"], .36), .09, .09, nu=32), 6500, lambda u, w, v: np.where((w > .75)[..., None], PW, PK), root, f"pa{g}", .045, 40+g, q=q)
         f = norm(np.array([g*.42, -1, .05])); R = basis(f); x = c+np.array([g*.155, -.325, .055]); G.skin(ell(x, (.048, .035, .055), R), solid(np.array([.01, .006, .01]))); G.skin(ell(x+f*.032+R@np.array([-.013, 0, .02]), (.012, .007, .013), R), solid(np.array([.95]*3)))
-        B.cord([c+np.array([g*.08, -.355, .125]), c+np.array([g*.145, -.34, .145]), c+np.array([g*.21, -.305, .175])], .015, lin("#7d4a5e"))   # grumpy brows
+        if not p.get("nice"): B.cord([c+np.array([g*.08, -.355, .125]), c+np.array([g*.145, -.34, .145]), c+np.array([g*.21, -.305, .175])], .015, lin("#7d4a5e"))   # grumpy brows
         B.cord([c+np.array([0, -.40, -.075]), c+np.array([g*.04, -.395, -.105]), c+np.array([g*.085, -.375, -.085])], .010, lin("#7d4a5e"))
     G.skin(ell(c+np.array([0, -.40, -.035]), (.038, .025, .026)), solid(lin("#d9708f")))
     pile(ell((0, .33, Z(.32)), (.12,)*3), 5000, solid(PW), root, "pt", .05, 44, q=q)
