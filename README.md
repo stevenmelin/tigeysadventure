@@ -44,10 +44,10 @@ Sound starts after your first tap. The speaker icon in the top-right corner (or 
 | Walk | ← → or A D | D-pad / left stick | ◀ ▶ |
 | Crouch, then crawl | ↓ or S | Down | ▼ |
 | Look up / aim a buddy throw high | ↑ or W | Up | ▲ |
-| Jump (hold for higher) | Z, Space or K | A | **A** |
-| Attack / pick up / throw crate (low while crouched) | X or J | B | **B** |
-| Swap leader ⇄ buddy | C, Shift or L | X, RB or Select | **X** or **SELECT** |
-| Buddy up, press again to throw | V or I | Y or LB | **Y** |
+| Jump (hold for higher) | Z, Space or K | Right face button | **A** |
+| Attack / pick up / throw crate (low while crouched) | X or J | Bottom face button | **B** |
+| Swap leader ⇄ buddy | C, Shift or L | Left face button, RB or Select | **X** or **SELECT** |
+| Buddy up, press again to throw | V or I | Top face button or LB | **Y** |
 | Menu | Esc or Tab | Start | **START** |
 
 Down + A drops through a soft ledge. With a controller connected the on-screen buttons hide; touch the screen to get them back.

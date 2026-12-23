@@ -281,6 +281,12 @@ func _moves() -> void:
 	var before: int = main.crates.size()
 	await _wait(1.6)
 	res["buddy crate drops in"] = main.crates.size() > before
+	for pair in [[JOY_BUTTON_B, "jump"], [JOY_BUTTON_A, "attack"], [JOY_BUTTON_X, "swap"], [JOY_BUTTON_Y, "stack"], [JOY_BUTTON_START, "pause"], [JOY_BUTTON_BACK, "swap"]]:
+		var ev := InputEventJoypadButton.new()
+		ev.button_index = pair[0]
+		ev.pressed = true
+		if not ev.is_action_pressed(pair[1]) or (pair[0] == JOY_BUTTON_A and ev.is_action_pressed("jump")):
+			res["controller " + pair[1]] = false
 	var ok := true
 	for k in res:
 		print("MOVES %s: %s" % [k, "ok" if res[k] else "FAILED"])

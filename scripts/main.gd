@@ -388,7 +388,8 @@ func _setup_input() -> void:
 		var pad_buttons := {
 			"move_left": [JOY_BUTTON_DPAD_LEFT], "move_right": [JOY_BUTTON_DPAD_RIGHT],
 			"move_up": [JOY_BUTTON_DPAD_UP], "move_down": [JOY_BUTTON_DPAD_DOWN],
-			"jump": [JOY_BUTTON_A], "attack": [JOY_BUTTON_B],
+			# by POSITION, like the screen: right = jump, bottom = hit (Godot calls the bottom button "A" on every pad)
+			"jump": [JOY_BUTTON_B], "attack": [JOY_BUTTON_A],
 			"swap": [JOY_BUTTON_X, JOY_BUTTON_BACK, JOY_BUTTON_RIGHT_SHOULDER],
 			"stack": [JOY_BUTTON_Y, JOY_BUTTON_LEFT_SHOULDER],
 			"pause": [JOY_BUTTON_START],
@@ -813,7 +814,7 @@ func _build_touch_controls() -> void:
 	Input.joy_connection_changed.connect(func(_device: int, connected: bool):
 		if connected:
 			_use_pad(true)
-			_show_banner("CONTROLLER READY!", "A JUMP  B HIT  X SWAP  Y BUDDY UP", 3.0)
+			_show_banner("CONTROLLER READY!", "RIGHT JUMP  BOTTOM HIT  LEFT SWAP  TOP BUDDY", 3.0)
 		elif Input.get_connected_joypads().is_empty():
 			_use_pad(false))
 
