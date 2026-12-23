@@ -13,6 +13,7 @@ const FxScript := preload("res://scripts/fx.gd")
 const OverlayScript := preload("res://scripts/overlay.gd")
 const Woolly := preload("res://scripts/woolly.gd")
 const Levels := preload("res://scripts/levels.gd")
+const BuddyScript := preload("res://scripts/buddy.gd")
 const FoeScript := preload("res://scripts/foe.gd")
 
 const SFX := {
@@ -97,7 +98,8 @@ const T_FIREWALL := 6
 const T_VINEWALL := 7
 const T_SIGN := 8
 
-const BUTTON_ACTIONS := ["move_left", "move_right", "jump", "attack", "swap"]
+const BUTTON_ACTIONS := ["move_left", "move_right", "move_up", "move_down", "jump", "attack", "swap", "stack", "pause", "swap"]
+const BUTTON_ART := ["left", "right", "up", "down", "a", "b", "x", "y", "start", "select"]
 
 # Little flat test level for autotest.gd (the real levels live in scripts/levels.gd)
 const ARENA_COL := 66
@@ -125,9 +127,12 @@ const STARTERS := ["tigey", "ellie"]                      # everybody else is fo
 const INPUT_KEYS := {
 	"move_left": [KEY_LEFT, KEY_A],
 	"move_right": [KEY_RIGHT, KEY_D],
-	"jump": [KEY_Z, KEY_SPACE, KEY_UP, KEY_W, KEY_K],
+	"move_up": [KEY_UP, KEY_W],
+	"move_down": [KEY_DOWN, KEY_S],
+	"jump": [KEY_Z, KEY_SPACE, KEY_K],
 	"attack": [KEY_X, KEY_J],
 	"swap": [KEY_C, KEY_SHIFT, KEY_L],
+	"stack": [KEY_V, KEY_I],
 	"toggle_sound": [KEY_M],
 	"shop": [KEY_P, KEY_ENTER],
 	"pause": [KEY_ESCAPE, KEY_TAB],
@@ -168,6 +173,16 @@ var _bubbles: Array = []   # [sprite, velocity] - Quackers' bubble shots
 
 var _cells := {}
 var _ledges := {}        # jump-through ledges
+var _under := {}         # logs "l" and bridges "g": solid, crawl underneath
+var _spots: Array = []   # "Y" signs: a buddy throw is needed here
+var _help_t := 0.0
+var _flying: Node = null # buddy in the air
+var _touch_wide := false # sideways phone: buttons float over the picture
+var _pad := false        # a real controller is in use: hide the touch buttons
+var edge_l := 0.0        # like ui_dx, but clear of the phone's notch
+var edge_r := 0.0
+var _peek := 0.0
+static var _hinted := {}
 var _false := {}         # false walls: look solid, hide a secret
 var _springs := {}       # pillow cell -> its left cell
 var _spring_t := {}      # left cell -> squash timer
@@ -280,7 +295,7 @@ func _ready() -> void:
 	if build_id != "" and not _panel.visible:
 		_build_label_t = 5.0
 	var dev := false
-	for a in ["--tour", "--menus", "--smoke", "--replay", "--overview"]:
+	for a in ["--tour", "--menus", "--smoke", "--replay", "--overview", "--moves"]:
 		dev = dev or a in OS.get_cmdline_user_args()
 	if dev:
 		var bot: Node = load("res://scripts/shots.gd").new()
@@ -365,25 +380,27 @@ func _setup_input() -> void:
 	for action in INPUT_KEYS:
 		if InputMap.has_action(action):
 			continue
-		InputMap.add_action(action, 0.3)
+		InputMap.add_action(action, 0.55 if action in ["move_up", "move_down"] else 0.3)
 		for k in INPUT_KEYS[action]:
 			var e := InputEventKey.new()
 			e.physical_keycode = k
 			InputMap.action_add_event(action, e)
 		var pad_buttons := {
 			"move_left": [JOY_BUTTON_DPAD_LEFT], "move_right": [JOY_BUTTON_DPAD_RIGHT],
-			"jump": [JOY_BUTTON_A], "attack": [JOY_BUTTON_X, JOY_BUTTON_B],
-			"swap": [JOY_BUTTON_Y, JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_BACK],
+			"move_up": [JOY_BUTTON_DPAD_UP], "move_down": [JOY_BUTTON_DPAD_DOWN],
+			"jump": [JOY_BUTTON_A], "attack": [JOY_BUTTON_B],
+			"swap": [JOY_BUTTON_X, JOY_BUTTON_BACK, JOY_BUTTON_RIGHT_SHOULDER],
+			"stack": [JOY_BUTTON_Y, JOY_BUTTON_LEFT_SHOULDER],
 			"pause": [JOY_BUTTON_START],
 		}
 		for idx in pad_buttons.get(action, []):
 			var b := InputEventJoypadButton.new()
 			b.button_index = idx
 			InputMap.action_add_event(action, b)
-		if action == "move_left" or action == "move_right":
+		if action.begins_with("move_"):
 			var m := InputEventJoypadMotion.new()
-			m.axis = JOY_AXIS_LEFT_X
-			m.axis_value = -1.0 if action == "move_left" else 1.0
+			m.axis = JOY_AXIS_LEFT_X if action in ["move_left", "move_right"] else JOY_AXIS_LEFT_Y
+			m.axis_value = -1.0 if action in ["move_left", "move_up"] else 1.0
 			InputMap.action_add_event(action, m)
 
 
@@ -454,6 +471,11 @@ func _parse_level(rows: Array, arena_col: int) -> void:
 					start = foot
 				"-":
 					_ledges[cell] = true
+				"l", "g":
+					_under[cell] = c
+					_add_wall(Rect2(x * TILE, y * TILE, TILE, TILE))
+				"Y":
+					_spots.append(foot)
 				"%":
 					_false[cell] = true
 				"U":
@@ -468,9 +490,9 @@ func _parse_level(rows: Array, arena_col: int) -> void:
 					_flags.append(foot)
 				"D":
 					_gate = foot
-				"z", "i":
+				"z", "i", "j":
 					var fo: Node2D = FoeScript.new()
-					fo.kind = "bee" if c == "z" else "pins"
+					fo.kind = {"z": "bee", "i": "pins", "j": "inch"}[c]
 					fo.main = self
 					fo.position = foot
 					fo.z_index = 2
@@ -526,6 +548,12 @@ func _parse_level(rows: Array, arena_col: int) -> void:
 				_:
 					push_error("LEVEL: unknown character '%s' at column %d row %d" % [c, x, y])
 
+	for y in rows.size():      # ground and walls carry on past both ends (seen on wide screens)
+		for k in range(1, 6):
+			if _cells.has(Vector2i(0, y)):
+				_cells[Vector2i(-k, y)] = "#"
+			if _cells.has(Vector2i(level_w - 1, y)):
+				_cells[Vector2i(level_w - 1 + k, y)] = "#"
 	for cell in _cells:
 		var t := T_BLOCK
 		if _cells[cell] == "#":
@@ -539,7 +567,8 @@ func _parse_level(rows: Array, arena_col: int) -> void:
 				var x0 := x
 				while x < level_w and _cells.has(Vector2i(x, y)):
 					x += 1
-				_add_wall(Rect2(x0 * TILE, y * TILE, (x - x0) * TILE, TILE))
+				var up := 12 * TILE if y == 0 else 0      # walls that touch the top go on above it: no throwing a buddy over them
+				_add_wall(Rect2(x0 * TILE, y * TILE - up, (x - x0) * TILE, TILE + up))
 			else:
 				x += 1
 	for y in rows.size():
@@ -775,19 +804,44 @@ func _build_touch_controls() -> void:
 	_ui_layers.append(layer)
 	for i in BUTTON_ACTIONS.size():
 		var btn := TouchScreenButton.new()
-		btn.texture_normal = Woolly.tex("ui_" + ["left", "right", "jump", "attack", "swap"][i])
+		btn.texture_normal = Woolly.tex("ui_" + BUTTON_ART[i])
 		btn.texture_filter = Woolly.LINEAR
 		btn.action = BUTTON_ACTIONS[i]
-		btn.passby_press = i < 2
-		btn.visibility_mode = TouchScreenButton.VISIBILITY_ALWAYS if _force_touch() else TouchScreenButton.VISIBILITY_TOUCHSCREEN_ONLY
+		btn.passby_press = i < 4
 		layer.add_child(btn)
 		_buttons.append(btn)
+	Input.joy_connection_changed.connect(func(_device: int, connected: bool):
+		if connected:
+			_use_pad(true)
+			_show_banner("CONTROLLER READY!", "A JUMP  B HIT  X SWAP  Y BUDDY UP", 3.0)
+		elif Input.get_connected_joypads().is_empty():
+			_use_pad(false))
+
+
+func _has_touch() -> bool:
+	return DisplayServer.is_touchscreen_available() or _force_touch()
+
+
+## Sideways, menus cover the whole screen and are tapped directly: take the buttons away meanwhile.
+func _sync_buttons() -> void:
+	if _touch_wide and _buttons[0].visible == overlay.is_open():
+		for b in _buttons:
+			b.visible = not overlay.is_open()
+
+
+func _use_pad(on: bool) -> void:
+	if on != _pad:
+		_pad = on
+		_last_window = Vector2i.ZERO
+		_apply_layout()
 
 
 func _force_touch() -> bool:
 	return "--touch" in OS.get_cmdline_user_args()
 
 
+## Upright phone: picture on top, buttons on a felt panel below.
+## Sideways phone, tablet, computer: the picture fills the whole screen, with see-through buttons on top of it.
 func _apply_layout() -> void:
 	var win := DisplayServer.window_get_size()
 	if win == _last_window or win.x <= 0 or win.y <= 0:
@@ -795,41 +849,58 @@ func _apply_layout() -> void:
 	_last_window = win
 	var portrait := win.y > win.x * 1.15
 	var w := get_tree().root
-	if portrait:
-		view_h = clampi(int(round(VIEW.x * win.y / win.x)), 200, 420)
-		w.content_scale_stretch = Window.CONTENT_SCALE_STRETCH_FRACTIONAL
-	else:
-		view_h = int(VIEW.y)
-		w.content_scale_stretch = Window.CONTENT_SCALE_STRETCH_FRACTIONAL
+	w.content_scale_stretch = Window.CONTENT_SCALE_STRETCH_FRACTIONAL
+	view_h = clampi(int(round(VIEW.x * win.y / win.x)), 200, 420) if portrait else int(VIEW.y)
 	ui_dx = 0.0
-	if woolly and not portrait:   # fill the whole widescreen window
-		ui_dx = float((clampi(int(VIEW.y * win.x / win.y), int(VIEW.x), 312) - int(VIEW.x)) / 2)
+	if not portrait:   # up to 2.8 : 1, wider than any phone
+		ui_dx = float((clampi(ceili(VIEW.y * win.x / win.y), int(VIEW.x), 404) - int(VIEW.x)) / 2)
 	for l in _ui_layers:
 		l.offset.x = ui_dx
-	w.content_scale_size = Vector2i(int(VIEW.x + ui_dx * 2.0), view_h)
+	var full := VIEW.x + ui_dx * 2.0
+	w.content_scale_size = Vector2i(int(full), view_h)
+	edge_l = ui_dx
+	edge_r = ui_dx
+	if OS.has_feature("web") and not portrait:
+		var ins := str(JavaScriptBridge.eval("window.tigeyInsets ? window.tigeyInsets() : '0,0'", true)).split(",")
+		if ins.size() == 2:
+			edge_l -= minf(ins[0].to_float() * full, ui_dx)
+			edge_r -= minf(ins[1].to_float() * full, ui_dx)
 
-	var spots: Array
-	var scale := 1.0
+	var touch := _has_touch() and not _pad
+	var px := 220.0
+	var dpad := Vector2(26 - edge_l, 112)
+	var face := Vector2(134 + edge_r, 112)
+	var size := 21.0           # button size, game px
+	var gap := 17.5            # distance from the middle of the cross
+	var pills := [Vector2(100, 136), Vector2(60, 136)]      # start, select
 	if portrait:
 		var top := VIEW.y
 		var hp := float(view_h) - top
-		scale = 1.5
-		spots = [Vector2(6, top + hp * 0.30), Vector2(44, top + hp * 0.30),
-			Vector2(120, top + hp * 0.18), Vector2(84, top + hp * 0.36), Vector2(68, top + hp * 0.66)]
-	else:
-		spots = [Vector2(2, 118), Vector2(28, 118), Vector2(134, 118), Vector2(108, 118), Vector2(134, 92)]
+		size = 31.0
+		gap = 23.5
+		dpad = Vector2(40, top + hp * 0.40)
+		face = Vector2(120, top + hp * 0.40)
+		pills = [Vector2(107, top + hp * 0.80), Vector2(53, top + hp * 0.80)]
+	var at := [dpad + Vector2(-gap, 0), dpad + Vector2(gap, 0), dpad + Vector2(0, -gap), dpad + Vector2(0, gap),
+		face + Vector2(0, gap), face + Vector2(gap, 0), face + Vector2(-gap, 0), face + Vector2(0, -gap)] + pills
 	for i in _buttons.size():
 		var b: TouchScreenButton = _buttons[i]
-		b.position = spots[i] + Vector2(-ui_dx if i < 2 else ui_dx, 0)
-		b.scale = Vector2.ONE * (24.0 / 220.0) * (1.0 if i == 4 and portrait else scale)
+		var k := size / px if i < 8 else (46.0 if portrait else 36.0) / 330.0
+		b.scale = Vector2(k, k)
+		b.position = at[i] - b.texture_normal.get_size() * k / 2.0
+		b.modulate = Color.WHITE if portrait else Color(1, 1, 1, 0.68 if i < 8 else 0.85)
+		b.visible = touch and (portrait or not overlay.is_open())
+	_touch_wide = touch and not portrait
 	_panel.visible = portrait
 	_panel.queue_redraw()
+	_hud.queue_redraw()
+	overlay.queue_redraw()
 	_update_camera()
 
 
 func is_solid_at(p: Vector2) -> bool:
 	var cell := Vector2i(floori(p.x / TILE), floori(p.y / TILE))
-	if _cells.has(cell) or _blocks.has(cell) or _fire_walls.has(cell) or _vine_walls.has(cell):
+	if _cells.has(cell) or _under.has(cell) or _blocks.has(cell) or _fire_walls.has(cell) or _vine_walls.has(cell):
 		return true
 	if _ledges.has(cell) and fposmod(p.y, TILE) < 5.0:
 		return true
@@ -837,6 +908,110 @@ func is_solid_at(p: Vector2) -> bool:
 		if is_instance_valid(r) and not r.breaking and r.body_rect().has_point(p):
 			return true
 	return false
+
+
+## Is any part of this box inside something solid? (soft ledges and springs do not count)
+func is_box_solid(b: Rect2) -> bool:
+	for y in range(floori(b.position.y / TILE), floori((b.end.y - 0.01) / TILE) + 1):
+		for x in range(floori(b.position.x / TILE), floori((b.end.x - 0.01) / TILE) + 1):
+			var c := Vector2i(x, maxi(y, 0))
+			if _cells.has(c) or _under.has(c) or _blocks.has(c) or _fire_walls.has(c) or _vine_walls.has(c):
+				return true
+	for r in rocks:
+		if is_instance_valid(r) and not r.breaking and r.body_rect().intersects(b):
+			return true
+	return false
+
+
+## Standing on nothing but a soft ledge (so Down + A can drop through)?
+func is_on_ledge(foot: Vector2) -> bool:
+	var any := false
+	for dx in [-4.5, 4.5]:
+		var c := Vector2i(floori((foot.x + dx) / TILE), floori((foot.y + 2.0) / TILE))
+		if _cells.has(c) or _under.has(c) or _blocks.has(c):
+			return false
+		any = any or _ledges.has(c)
+	return any
+
+
+func hint(title: String, sub: String) -> void:
+	_show_banner(title, sub, 2.4)
+
+
+func hint_once(key: String, title: String, sub: String) -> void:
+	if not _hinted.has(key):
+		_hinted[key] = true
+		_show_banner(title, sub, 4.0)
+
+
+## Buddy throw, Donkey Kong Country style: the buddy flies, lands, and the hero follows.
+func throw_buddy(who: String, from: Vector2, dir: int, high: bool) -> void:
+	var b := CharacterBody2D.new()
+	b.set_script(BuddyScript)
+	b.main = self
+	b.who = who
+	b.dir = dir
+	b.speed = 34.0 if high else 95.0
+	b.velocity = Vector2(dir * b.speed, -385.0 if high else -360.0)
+	b.position = from
+	add_child(b)
+	_flying = b
+	play_sfx("throw")
+
+
+func on_buddy_landed(b: Node, firm: bool) -> void:
+	if b != _flying:
+		return
+	_flying = null
+	var at: Vector2 = b.position
+	b.queue_free()
+	if hero.dead or hero.party.size() < 2:
+		hero.waiting = false
+		return
+	if firm:
+		_follower_pos = at + Vector2(6 * b.dir, 0)
+		spawn_fx("poof", at)
+		play_sfx("buddy_join")
+		hero.join_buddy(at)
+	else:       # fell into a pit: straight back to us, nobody is lost
+		_follower_pos = hero.position
+		hero.waiting = false
+		spawn_fx("poof", hero.position + Vector2(-hero.facing * 14, -8))
+		play_sfx("clink")
+
+
+## Alone at a throw sign or a fire/vine wall? A crate with a new buddy drops in, so nobody ever gets stuck.
+func _help_lonely_hero(delta: float) -> void:
+	for s in _spots:
+		if absf(hero.position.x - s.x) < 44.0 and absf(hero.position.y - s.y) < 24.0:
+			hint_once("spot", "TOO HIGH TO JUMP!", "Y: BUDDY UP   Y AGAIN: THROW!")
+	for c in _under:
+		if absf(hero.position.x - c.x * TILE - 8.0) < 34.0 and absf(hero.position.y - (c.y + 2) * TILE) < 6.0:
+			hint_once("crawl", "LOW GAP!", "HOLD DOWN TO CRAWL")
+	if hero.party.size() > 1 or not hero.is_on_floor():
+		return
+	_help_t -= delta
+	if _help_t > 0.0:
+		return
+	_help_t = 1.0
+	var near := false
+	for s in _spots:
+		near = near or hero.position.distance_to(s) < 70.0
+	for d in [_fire_walls, _vine_walls]:
+		for c in d:
+			near = near or hero.position.distance_to(Vector2(c.x * TILE + 8, (c.y + 1) * TILE)) < 60.0
+	if not near:
+		return
+	for c in crates:
+		if is_instance_valid(c) and c.kind == "crate" and c.position.distance_to(hero.position) < 120.0:
+			return
+	for dx in [28.0, -28.0, 44.0, -44.0]:
+		var at: Vector2 = hero.position + Vector2(dx, 0)
+		if at.x > 12.0 and at.x < level_w * TILE - 12.0 and is_solid_at(at + Vector2(0, 2)) and not is_box_solid(Rect2(at + Vector2(-7, -40), Vector2(14, 39))):
+			_spawn_throwable(at + Vector2(0, -24), "crate", "drop_in")
+			play_sfx("pick_up")
+			_help_t = 4.0
+			return
 
 
 func is_safe_ground(foot: Vector2) -> bool:
@@ -1100,6 +1275,10 @@ func toggle_sound() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton and event.pressed:
+		_use_pad(true)
+	elif event is InputEventScreenTouch and event.pressed:
+		_use_pad(false)
 	if event.is_action_pressed("toggle_sound"):
 		toggle_sound()
 		return
@@ -1117,8 +1296,9 @@ func _input(event: InputEvent) -> void:
 	if pressed_at != null and (overlay.is_open() or _overlay_close_cooldown > 0.0):
 		return
 	if pressed_at != null:
-		pressed_at.x -= ui_dx * (2.0 if pressed_at.x > VIEW.x / 2.0 + ui_dx else 0.0)
-	if pressed_at != null and PAUSE_RECT.has_point(pressed_at):
+		pressed_at.x -= ui_dx
+		pressed_at.x -= edge_r if pressed_at.x > VIEW.x / 2.0 else -edge_l
+	if pressed_at != null and (not _has_touch() or _pad) and PAUSE_RECT.has_point(pressed_at):
 		open_pause_menu()
 		get_viewport().set_input_as_handled()
 	elif pressed_at != null and SPEAKER_RECT.has_point(pressed_at):
@@ -1414,8 +1594,9 @@ func _physics_process(_delta: float) -> void:
 		return
 	var pr: Rect2 = hero.body_rect()
 	if hero.is_on_ceiling():   # Mario-style head bonk
-		if not break_block_at(Vector2(pr.position.x + 2.0, pr.position.y - 3.0)):
-			break_block_at(Vector2(pr.end.x - 2.0, pr.position.y - 3.0))
+		if not break_block_at(Vector2(pr.position.x + 2.0, hero.head_y() - 3.0)):
+			break_block_at(Vector2(pr.end.x - 2.0, hero.head_y() - 3.0))
+	_help_lonely_hero(_delta)
 	_update_toys(_delta, pr)
 	if _gate != Vector2.INF and heart_count() == 3 and absf(hero.position.x - _gate.x) < 7.0 and absf(hero.position.y - _gate.y) < 10.0:
 		_enter_gate()
@@ -1491,7 +1672,7 @@ func _update_push(delta: float, pr: Rect2) -> void:
 					r.position.y = floorf(r.position.y / TILE) * TILE
 	hero.pushing = false
 	var dir := int(signf(Input.get_axis("move_left", "move_right")))
-	if dir == 0 or not hero.is_on_floor() or hero.carrying or hero.is_attacking():
+	if dir == 0 or not hero.is_on_floor() or hero.carrying or hero.is_attacking() or hero.stacked or hero.waiting:
 		return
 	var probe := Rect2(pr.position + Vector2(dir * 3.0, 0.0), pr.size)
 	for r in rocks:
@@ -1594,13 +1775,22 @@ var _cam := Vector2.INF
 
 func _update_woolly_camera(hw: float, play_h: float) -> void:
 	var want := Vector2(hero.position.x + hero.facing * 14.0, hero.position.y - 24.0)
+	if is_instance_valid(_flying):
+		want = _flying.position + Vector2(0, -10)
+	var look := 0.0      # hold Up / Down while standing still to look around
+	if hero.is_on_floor() and absf(hero.velocity.x) < 4.0 and not overlay.is_open():
+		look = Input.get_axis("move_up", "move_down")
+	_peek = move_toward(_peek, look, get_process_delta_time() * (2.0 if look != 0.0 else 5.0))
+	if absf(_peek) > 0.5:
+		want.y += signf(_peek) * (absf(_peek) - 0.5) * 2.0 * 38.0
 	if _cam == Vector2.INF:
 		_cam = want
 	var dt := get_process_delta_time()
 	_cam.x = lerpf(_cam.x, want.x, 1.0 - exp(-4.5 * dt))
 	_cam.y = lerpf(_cam.y, want.y, 1.0 - exp(-(6.0 if hero.is_on_floor() or absf(want.y - _cam.y) > 34.0 else 1.5) * dt))
-	var lo := hw if not _arena_locked else _arena_left + hw
-	var hi := maxf(hw, level_w * TILE - hw)
+	var room := 58.0 if ui_dx > 0.0 and _touch_wide else 0.0      # sideways phone: scroll past the edges, so the hero is never under the buttons
+	var lo := hw - room if not _arena_locked else _arena_left + hw - room
+	var hi := maxf(hw, level_w * TILE - hw + room)
 	var cx := clampf(_cam.x, minf(lo, hi), hi)
 	var ty := clampf(_cam.y - play_h * 0.5, 0.0, maxf(0.0, level_h - play_h))
 	var pos := Vector2(cx, ty + view_h / (2.0 * CAM_ZOOM))
@@ -1643,8 +1833,17 @@ func _update_weather(delta: float) -> void:
 
 func _update_follower(delta: float) -> void:
 	var who: String = hero.follower()
-	_follower.visible = who != "" and not hero.dead
+	_follower.visible = who != "" and not hero.dead and _flying == null
 	if not _follower.visible:
+		return
+	_follower.z_index = 4 if hero.stacked else 2
+	if hero.stacked:      # riding on the leader's head
+		var on_head: Vector2 = hero.position + Vector2(0, -21.0 + sin(_time * 14.0) * (0.8 if absf(hero.velocity.x) > 6.0 else 0.2))
+		_follower_pos = on_head if _follower_pos.distance_to(on_head) < 8.0 else _follower_pos.lerp(on_head, 1.0 - exp(-22.0 * delta))
+		_follower.position = _follower_pos
+		_follower_puppet.set_who(who)
+		_follower_puppet.update(delta, Vector2.ZERO, true, "ride")
+		_follower.flip_h = hero.facing < 0
 		return
 	if not _follower_puppet:
 		_follower.texture = HeroScript.TEXTURES[who]
@@ -1662,7 +1861,7 @@ func _update_follower(delta: float) -> void:
 		_follower.position = _follower_pos
 		_follower_puppet.set_who(who)
 		var air := absf(moved.y) > 0.25
-		_follower_puppet.update(delta, moved / maxf(delta, 0.001), not air, "cheer" if _won else "")
+		_follower_puppet.update(delta, moved / maxf(delta, 0.001), not air, "cheer" if _won else ("duck" if not air and (hero.crouching or is_box_solid(Rect2(_follower_pos + Vector2(-4, -19), Vector2(8, 9)))) else ""))
 		_follower.flip_h = moved.x < 0.0 if absf(moved.x) > 0.2 else hero.facing < 0
 		return
 	_follower.position = _follower_pos.round() + Vector2(0, -14)
@@ -1773,7 +1972,7 @@ func _solid_tile(x: int, y: int) -> bool:
 func _draw_cells(ci: CanvasItem, cells: Dictionary) -> void:
 	var fill := Woolly.tex("fl_%s_fill" % theme)
 	for c in cells:
-		ci.draw_texture_rect_region(fill, Rect2(c.x * TILE, c.y * TILE, 16.05, 16.05), Rect2((c.x % 16) * 112, (c.y % 4) * 112, 112, 112))
+		ci.draw_texture_rect_region(fill, Rect2(c.x * TILE, c.y * TILE, 16.05, 16.05), Rect2(posmod(c.x, 16) * 112, (c.y % 4) * 112, 112, 112))
 	for c in cells:      # sewn-on patches and buttons
 		var h := posmod(c.x * 7919 + c.y * 104729 + c.x * c.y * 31, 97)
 		if h < 6 and _solid_tile(c.x, c.y - 1) and _solid_tile(c.x, c.y - 2) and _solid_tile(c.x, c.y + 1) and _solid_tile(c.x - 1, c.y) and _solid_tile(c.x + 1, c.y):
@@ -1785,7 +1984,7 @@ func _draw_cells(ci: CanvasItem, cells: Dictionary) -> void:
 	var side_r := Woolly.tex("fl_%s_sider" % theme)
 	for c in cells:
 		if not _solid_tile(c.x, c.y + 1):
-			ci.draw_texture_rect_region(bottom, Rect2(c.x * TILE, c.y * TILE + 10.6, 16.05, 9.6), Rect2((c.x % 16) * 112, 0, 112, bottom.get_height()))
+			ci.draw_texture_rect_region(bottom, Rect2(c.x * TILE, c.y * TILE + 10.6, 16.05, 9.6), Rect2(posmod(c.x, 16) * 112, 0, 112, bottom.get_height()))
 		if not _solid_tile(c.x - 1, c.y):
 			ci.draw_texture_rect_region(side_l, Rect2(c.x * TILE - 4.8, c.y * TILE, 12, 16.05), Rect2(0, (c.y % 4) * 112, 84, 112))
 		if not _solid_tile(c.x + 1, c.y):
@@ -1800,7 +1999,7 @@ func _draw_cells(ci: CanvasItem, cells: Dictionary) -> void:
 		var l := _solid_tile(c.x - 1, c.y)
 		var rr := _solid_tile(c.x + 1, c.y)
 		if l and rr:
-			ci.draw_texture_rect_region(top, Rect2(c.x * TILE, y, 16.05, 25.6), Rect2((c.x % 16) * 112, 0, 112, th))
+			ci.draw_texture_rect_region(top, Rect2(c.x * TILE, y, 16.05, 25.6), Rect2(posmod(c.x, 16) * 112, 0, 112, th))
 		elif rr:
 			ci.draw_texture_rect_region(cap, Rect2(c.x * TILE - 8, y, 24.05, 25.6), Rect2(0, 0, 168, th))
 		elif l:
@@ -1821,6 +2020,14 @@ func _draw_tiles() -> void:
 		var rr := _ledges.has(c + Vector2i(1, 0))
 		var i: int = (1 + c.x % 3) if l and rr else (0 if rr else 4)
 		_world_draw.draw_texture_rect_region(ledge, Rect2(c.x * TILE, c.y * TILE - 6.4, 16.05, lh / 7.0), Rect2(i * 112, 0, 112, lh))
+	for c in _under:
+		var k: String = _under[c]
+		var ut := Woolly.tex("log" if k == "l" else "bridge")
+		var ul: bool = _under.get(c - Vector2i(1, 0), "") == k
+		var ur: bool = _under.get(c + Vector2i(1, 0), "") == k
+		var ui: int = (1 + c.x % 3) if ul and ur else (0 if ur else 4)
+		var uh := ut.get_height()
+		_world_draw.draw_texture_rect_region(ut, Rect2(c.x * TILE, c.y * TILE - (6.4 if k == "l" else 16.0), 16.05, uh / 7.0), Rect2(ui * 112, 0, 112, uh))
 	var bt := Woolly.tex("block")
 	for cell in _blocks:
 		_world_draw.draw_texture_rect(bt, Rect2(cell.x * TILE - 2.4, cell.y * TILE - 2.4, 20.8, 20.8), false)
@@ -1860,6 +2067,8 @@ func _draw_deco() -> void:
 	for f in _flags:
 		var on: bool = checkpoint.get("pos", Vector2.INF) == f
 		Woolly.draw_prop(_deco, "flag", f, 1.25, Color.WHITE if on else Color(0.72, 0.72, 0.78), sin(_time * 2.4) * (0.06 if on else 0.02))
+	for f in _spots:
+		Woolly.draw_prop(_deco, "spot", f + Vector2(0, sin(_time * 4.0) * 1.2 - 1.2), 1.0)
 	if _gate != Vector2.INF:
 		var n := heart_count()
 		var open_ := n == 3
@@ -1909,16 +2118,17 @@ func _icon(ci: CanvasItem, n: String, r: Rect2) -> void:
 
 func _draw_hud() -> void:
 	_hud.texture_filter = Woolly.LINEAR
-	_hud.draw_texture_rect_region(Woolly.tex("bone"), Rect2(1 - ui_dx, 0.5, 17, 17), Rect2(0, 0, 96, 96))
-	PixelFont.draw_text(_hud, "x%d" % bones, Vector2(18 - ui_dx, 5.5), Color.WHITE, true, 9)
+	_hud.draw_texture_rect_region(Woolly.tex("bone"), Rect2(1 - edge_l, 0.5, 17, 17), Rect2(0, 0, 96, 96))
+	PixelFont.draw_text(_hud, "x%d" % bones, Vector2(18 - edge_l, 5.5), Color.WHITE, true, 9)
 	if bonus == "" and current_level < MAIN_COUNT:
 		var hm: int = hearts.get(current_level, 0)
 		for k in 3:
-			_hud.draw_texture_rect(Woolly.tex("heart"), Rect2(44 + k * 13 - ui_dx, 2.5, 13, 13), false, Color.WHITE if hm >> k & 1 else Color(0.05, 0.02, 0.10, 0.42))
-	_icon(_hud, "sound" if sound_on else "mute", Rect2(142 + ui_dx, 1.5, 16, 16))
-	_icon(_hud, "pause", Rect2(122 + ui_dx, 1.5, 16, 16))
+			_hud.draw_texture_rect(Woolly.tex("heart"), Rect2(44 + k * 13 - edge_l, 2.5, 13, 13), false, Color.WHITE if hm >> k & 1 else Color(0.05, 0.02, 0.10, 0.42))
+	_icon(_hud, "sound" if sound_on else "mute", Rect2(142 + edge_r, 1.5, 16, 16))
+	if not _has_touch() or _pad:      # phones have the Start button
+		_icon(_hud, "pause", Rect2(122 + edge_r, 1.5, 16, 16))
 	if _build_label_t > 0.0:
-		PixelFont.draw_text(_hud, "BUILD " + build_id, Vector2(3 - ui_dx, 136), Color(1, 1, 1, 0.85), true, 5)
+		PixelFont.draw_text(_hud, "BUILD " + build_id, Vector2(3 - edge_l, 136), Color(1, 1, 1, 0.85), true, 5)
 	if _banner_t > 0.0 and _banner != "":
 		var w := maxf(PixelFont.width(_banner) * 11.0 / 7.0, PixelFont.width(_banner_sub) * 6.0 / 7.0) + 16.0
 		var h := 29.0 if _banner_sub != "" else 19.0
@@ -1931,15 +2141,18 @@ func _draw_hud() -> void:
 func _draw_panel() -> void:
 	var top := VIEW.y
 	var h := view_h - top
-	Woolly.panel(_panel, Rect2(-2, top, VIEW.x + 4, h + 4), Color(0.36, 0.27, 0.48), Color(1, 0.96, 0.86, 0.0), 0.0)
+	Woolly.panel(_panel, Rect2(-2, top, VIEW.x + 4, h + 60), Color(0.36, 0.27, 0.48), Color(1, 0.96, 0.86, 0.0), 0.0)
 	_panel.draw_rect(Rect2(0, top, VIEW.x, 1.2), Color(0.20, 0.13, 0.28))
 	for i in 40:
 		_panel.draw_line(Vector2(i * 4 + 0.8, top + 4), Vector2(i * 4 + 3.2, top + 4), Color(1, 0.96, 0.86, 0.8), 0.7, true)
 	var dim := Color(0.86, 0.80, 0.95)
-	if DisplayServer.is_touchscreen_available() or _force_touch():
-		PixelFont.draw_centered(_panel, "SWAP", 80, top + h * 0.66 + 26, dim, 6)
+	if _pad:
+		PixelFont.draw_centered(_panel, "CONTROLLER CONNECTED", 80, top + h * 0.36, Color(1.0, 0.86, 0.36), 9)
+		PixelFont.draw_centered(_panel, "TURN YOUR PHONE SIDEWAYS FOR FULL SCREEN", 80, top + h * 0.46, dim, 6)
+	elif _has_touch():
+		var c := top + h * 0.40
+		for l in [["JUMP", 120.0, c + 40.0], ["HIT", 147.0, c + 17.0], ["SWAP", 95.0, c + 17.0], ["BUDDY", 120.0, c - 45.0]]:
+			PixelFont.draw_centered(_panel, l[0], l[1], l[2], dim, 6)
 	else:
-		PixelFont.draw_centered(_panel, "Z JUMP  X ATTACK  C SWAP  P SHOP", 80, top + h * 0.4, dim, 6)
-	PixelFont.draw_centered(_panel, "TIGEY'S ADVENTURE" + ("  " + build_id if build_id != "" else ""), 80, view_h - 10, dim, 5)
-
-
+		PixelFont.draw_centered(_panel, "Z JUMP  X HIT  C SWAP  V BUDDY", 80, top + h * 0.4, dim, 6)
+	PixelFont.draw_centered(_panel, "TIGEY'S ADVENTURE" + ("  " + build_id if build_id != "" else ""), 80, view_h - 9, dim, 5)

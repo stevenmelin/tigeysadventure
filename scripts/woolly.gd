@@ -32,7 +32,7 @@ static func keep_theme(theme: String) -> void:
 
 ## Prop art: name -> how high its picture centre sits above the ground, in game px.
 const LIFT := {"tree": 31.1, "flower0": 4.8, "flower1": 4.8, "flower2": 4.8, "leaves": 6.3, "yarnball": 4.8, "sign": 9.2,
-	"spikes": 5.2, "fire": 7.9, "fire_top": 7.9, "vines": 7.9, "barrel": 7.2, "cage": 13.8, "flag": 11.0, "arch": 19.0}
+	"spikes": 5.2, "fire": 7.9, "fire_top": 7.9, "vines": 7.9, "barrel": 7.2, "cage": 13.8, "flag": 11.0, "arch": 19.0, "spot": 11.5}
 const PX := 16.0 / 112.0
 
 
@@ -151,8 +151,27 @@ class Puppet:
 		if not floor_:
 			fall_v = vel.y
 		springs(delta, 0.0 if floor_ else clampf(absf(vel.y) / 2600.0, 0.0, 0.10))
+		spr.scale.y *= 0.92 if pose == "duck" else 1.0      # stay under a one-tile gap
 		if pose == "hurt":
 			show("hurt", 0)
+		elif pose == "duck":
+			if attack >= 0.0:
+				show("low", 0 if attack < 0.06 else 1)
+			elif absf(vel.x) > 4.0:
+				phase += absf(vel.x) * delta / 20.0 * 6.0
+				show("crawl", int(phase))
+			else:
+				show("duck", 0)
+		elif pose == "ride":
+			show("ride", 0)
+		elif pose == "hold" and attack < 0.0:
+			if not floor_:
+				show("holdjump", 0)
+			elif absf(vel.x) > 6.0:
+				phase += absf(vel.x) * delta / 32.0 * 6.0
+				show("holdrun", int(phase))
+			else:
+				show("hold", 0)
 		elif attack >= 0.0:
 			var pn := int(Data.CHARS[who].anims.punch[1])
 			if pn == 2:      # froggy, ellie, pan: wind up, let go

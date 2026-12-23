@@ -14,7 +14,7 @@ concurrency:
 
 env:
   GODOT_VERSION: "4.3"
-  BUILD_VERSION: "1.1"
+  BUILD_VERSION: "1.2"
 
 jobs:
   build:
@@ -61,6 +61,8 @@ jobs:
             if grep -E "SCRIPT ERROR|Parse Error|ERROR:.*(woolly|Invalid|missing|null)" smoke.log; then exit 1; fi
             grep -q "TOUR DONE" smoke.log
           done
+          timeout 90 godot --headless -- --level=0 --moves 2>&1 | tee moves.log   # swap, buddy throw, crouch, low hits
+          grep -q "MOVES PASS" moves.log
 
       - name: Every level is finishable (solver, then every jump replayed in the real game)
         run: |

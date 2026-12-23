@@ -27,7 +27,7 @@ func _ready() -> void:
 
 
 func _release_all() -> void:
-	for a in ["move_left", "move_right", "jump", "attack", "swap"]:
+	for a in ["move_left", "move_right", "move_up", "move_down", "jump", "attack", "swap", "stack"]:
 		Input.action_release(a)
 
 

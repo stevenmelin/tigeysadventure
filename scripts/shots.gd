@@ -22,6 +22,8 @@ func _ready() -> void:
 		_overview()
 	elif "--replay" in args:
 		_replay()
+	elif "--moves" in args:
+		_moves()
 	elif "--smoke" in args:
 		for k in 8:      # pace back and forth near the start (never off an edge), jumping
 			var act: String = ["move_right", "move_left"][k % 2]
@@ -108,6 +110,7 @@ func _replay() -> void:
 	for d in [main._fire_walls, main._vine_walls]:
 		for c in d:
 			d[c].queue_free()
+		d.clear()
 	for c in main.crates:
 		c.queue_free()
 	await get_tree().physics_frame
@@ -122,6 +125,39 @@ func _replay() -> void:
 		var act := int(b[2])
 		var kind := act >> 8 & 3
 		var sw: int = [999, 8, 16, 24, 32][act >> 3 & 7]
+		if kind == 3:
+			if not _firm(a) or not _firm(b):
+				continue
+			tried += 1
+			if not await _throw(h, a, b, act):
+				bad += 1
+				print("  throw %d: from %s wanted %s got %s" % [i, str(a), str(b), str(h.position.round())])
+			continue
+		if kind == 1 and absf(b[1] - a[1]) < 1.0 and _low(b) and not _low(a):      # a log or bridge: crawl all the way through
+			var e := i
+			while e < route.size() - 1 and _low(route[e]) and absf(route[e + 1][1] - a[1]) < 1.0:
+				e += 1
+			tried += 1
+			var dir := signf(b[0] - a[0])
+			h._set_crouch(false)
+			h.position = Vector2(a[0], a[1])
+			h.velocity = Vector2.ZERO
+			h.bot_x = dir
+			h.bot_down = true
+			for f in 400:
+				await get_tree().physics_frame
+				if (h.position.x - route[e][0]) * dir > 0.0:
+					break
+			h.bot_down = false
+			h.bot_x = 0
+			var through: bool = (h.position.x - route[e][0]) * dir > -4.0 and absf(h.position.y - a[1]) < 2.0
+			h._set_crouch(false)
+			if not through:
+				bad += 1
+				print("  crawl %d: from %s to %s got %s" % [i, str(a), str(route[e]), str(h.position.round())])
+			continue
+		if _low(a):
+			continue
 		if (kind == 1 and absf(b[1] - a[1]) < 1.0) or not _firm(a) or not _firm(b):
 			continue      # plain walking, or a ride on a moving cloud
 		tried += 1
@@ -138,6 +174,135 @@ func _replay() -> void:
 			print("  jump %d: from %s wanted %s got %s" % [i, str(a), str(b), str(near)])
 	print("REPLAY %s level %d: %d of %d jumps land" % ["PASS" if bad == 0 else "FAIL", main.current_level, tried - bad, tried])
 	_quit()
+
+
+func _low(p: Array) -> bool:
+	return main.is_box_solid(Rect2(p[0] - 5.0, p[1] - 20.0, 10.0, 19.0))
+
+
+func _throw(h: CharacterBody2D, a: Array, b: Array, act: int) -> bool:
+	for dx in [0.0, -3.0, 3.0, -6.0, 6.0]:
+		h.position = Vector2(a[0] + dx, a[1])
+		h.velocity = Vector2.ZERO
+		h.bot_x = 0
+		h.facing = (act & 3) - 1
+		h.bot_up = act >> 2 & 1 == 1
+		if h.party.size() < 2:
+			h.party = ["tigey", "ellie"]
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		h.stacked = true
+		h._throw_buddy()
+		for f in 300:
+			await get_tree().physics_frame
+			if not h.waiting and h.leap.is_empty():
+				break
+		h.bot_up = false
+		if absf(h.position.y - b[1]) < 2.5 and absf(h.position.x - b[0]) < 14.0:
+			return true
+	return false
+
+
+## The new moves with the real buttons: swap (X), stack / throw (Y), crouch, low hit on Inchy, buddy crate at a throw sign.
+func _moves() -> void:
+	var h: CharacterBody2D = main.hero
+	h.party = ["tigey", "ellie"]
+	var res := {}
+	await _wait(0.5)
+	h.party = ["tigey", "ellie"]
+	var who: String = h.leader()
+	await _tap("swap")
+	res["X swaps"] = h.leader() != who
+	if h.leader() != "tigey":
+		await _wait(0.4)
+		await _tap("swap")
+	await _wait(0.4)
+	await _tap("stack")
+	res["Y stacks"] = h.stacked
+	await _wait(0.3)
+	await _snap_if("moves_stack")
+	await _tap("move_down")
+	res["down unstacks"] = not h.stacked
+	await _wait(0.3)
+	var spot: Vector2 = main._spots[0]
+	for e in main.bunnies:
+		if is_instance_valid(e) and e.position.distance_to(spot) < 120.0:
+			e.queue_free()
+	_put(spot)
+	h.facing = 1
+	await _wait(0.4)
+	Input.action_press("move_up")
+	await _tap("stack")
+	await _wait(0.2)
+	await _tap("stack")
+	await _wait(0.3)
+	await _snap_if("moves_throw")
+	Input.action_release("move_up")
+	await _wait(1.8)
+	res["throw reaches the high ledge"] = h.position.y < spot.y - 80.0 and not h.waiting
+	# low attack
+	var inch: Node = null
+	for e in main.bunnies:
+		if is_instance_valid(e) and not e.is_queued_for_deletion() and e.get("kind") == "inch" and not main.is_box_solid(Rect2(e.position + Vector2(-30, -30), Vector2(60, 28))):
+			inch = e
+			break
+	if inch:
+		inch.set_physics_process(false)
+		_put(inch.position + Vector2(-17, 0))
+		h.facing = 1
+		await _wait(0.3)
+		await _tap("attack")
+		await _wait(0.5)
+		res["high punch misses Inchy"] = is_instance_valid(inch) and inch.hurt_t <= 0.0
+		_put(inch.position + Vector2(-17, 0))
+		Input.action_press("move_down")
+		await _wait(0.3)
+		res["down crouches"] = h.crouching
+		await _tap("attack")
+		await _snap_if("moves_low")
+		await _wait(0.4)
+		res["low punch hits Inchy"] = not is_instance_valid(inch) or inch.hurt_t > 0.0
+		Input.action_release("move_down")
+	# under the log
+	for c in main._under:
+		if main._under[c] == "l" and main._under.get(c - Vector2i(1, 0), "") == "l" and main._under.get(c + Vector2i(1, 0), "") == "l":
+			_put(Vector2(c.x * 16 + 8, (c.y + 2) * 16))
+			h._set_crouch(true)
+			await _wait(0.5)
+			res["stays low under a log"] = h.crouching
+			await _snap_if("moves_crawl")
+			break
+	# alone at a throw sign
+	for c in main.crates:
+		c.queue_free()
+	main.crates.clear()
+	_put(spot)
+	h.party = ["tigey"]
+	var before: int = main.crates.size()
+	await _wait(1.6)
+	res["buddy crate drops in"] = main.crates.size() > before
+	var ok := true
+	for k in res:
+		print("MOVES %s: %s" % [k, "ok" if res[k] else "FAILED"])
+		ok = ok and res[k]
+	print("MOVES PASS" if ok and res.size() == 9 else "MOVES FAIL (%d checks)" % res.size())
+	_quit()
+
+
+func _wait(t: float) -> void:
+	await get_tree().create_timer(t).timeout
+
+
+func _tap(a: String) -> void:
+	Input.action_press(a)
+	await _wait(0.06)
+	Input.action_release(a)
+	await _wait(0.03)
+
+
+func _snap_if(n: String) -> void:
+	if DisplayServer.get_name() != "headless":
+		await _snap(n)
 
 
 func _jump(h: CharacterBody2D, a: Array, act: int, kind: int, dx: float, sw: int) -> void:
@@ -170,7 +335,7 @@ func _jump(h: CharacterBody2D, a: Array, act: int, kind: int, dx: float, sw: int
 func _firm(p: Array) -> bool:
 	for dx in [-4.5, 0.0, 4.5]:
 		var c := Vector2i(floori((p[0] + dx) / 16.0), floori((p[1] + 0.5) / 16.0))
-		if main._cells.has(c) or main._ledges.has(c) or main._springs.has(c) or main._blocks.has(c):
+		if main._cells.has(c) or main._under.has(c) or main._ledges.has(c) or main._springs.has(c) or main._blocks.has(c):
 			return true
 	return false
 

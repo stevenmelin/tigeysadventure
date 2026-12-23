@@ -148,7 +148,16 @@ func _enter_map_level(idx: int) -> void:
 	close()
 
 
+func _next() -> bool:
+	return Input.is_action_just_pressed("move_right") or Input.is_action_just_pressed("move_down")
+
+
+func _prev() -> bool:
+	return Input.is_action_just_pressed("move_left") or Input.is_action_just_pressed("move_up")
+
+
 func _process(delta: float) -> void:
+	main._sync_buttons()
 	if mode == "none":
 		return
 	_opened_t = maxf(_opened_t - delta, 0.0)
@@ -164,8 +173,8 @@ func _process(delta: float) -> void:
 	if _opened_t > 0.0:
 		return
 	if mode == "title":
-		if Input.is_action_just_pressed("move_left") or Input.is_action_just_pressed("move_right"):
-			_sel = posmod(_sel + (1 if Input.is_action_just_pressed("move_right") else -1), 2)
+		if _next() or _prev():
+			_sel = posmod(_sel + (1 if _next() else -1), 2)
 			_armed = -1
 			main.play_sfx("swap")
 			queue_redraw()
@@ -185,7 +194,7 @@ func _process(delta: float) -> void:
 			else:
 				_long_idx = (_long_idx + HeroScript.LONG_RANGE.size() - 1) % HeroScript.LONG_RANGE.size()
 			queue_redraw()
-		elif Input.is_action_just_pressed("swap"):
+		elif Input.is_action_just_pressed("swap") or Input.is_action_just_pressed("move_up") or Input.is_action_just_pressed("move_down"):
 			_select_row = 1 - _select_row
 			queue_redraw()
 		elif Input.is_action_just_pressed("jump"):
@@ -194,36 +203,40 @@ func _process(delta: float) -> void:
 				queue_redraw()
 			else:
 				_confirm_select()
-		elif Input.is_action_just_pressed("attack"):
+		elif Input.is_action_just_pressed("attack") or Input.is_action_just_pressed("pause"):
 			_confirm_select()
 		return
 	if mode == "map":
-		if Input.is_action_just_pressed("move_right"):
+		if _next():
 			_step_map(1)
 			queue_redraw()
-		elif Input.is_action_just_pressed("move_left"):
+		elif _prev():
 			_step_map(-1)
 			queue_redraw()
-		elif Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("attack"):
+		elif Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("pause"):
 			_enter_map_level(_map_idx)
+		elif Input.is_action_just_pressed("swap"):      # X / Select: pick other buddies
+			mode = "select"
+			_opened_t = 0.2
+			queue_redraw()
 		return
 	if mode == "pause":
-		if Input.is_action_just_pressed("move_right"):
+		if _next():
 			_select((_sel + 1) % MENU.size())
-		elif Input.is_action_just_pressed("move_left"):
+		elif _prev():
 			_select((_sel + MENU.size() - 1) % MENU.size())
 		elif Input.is_action_just_pressed("jump"):
 			_menu_pick(_sel, false)
 		elif Input.is_action_just_pressed("attack") or Input.is_action_just_pressed("pause"):
 			close()
 		return
-	if Input.is_action_just_pressed("move_right"):
+	if _next():
 		_select((_sel + 1) % ITEMS.size())
-	elif Input.is_action_just_pressed("move_left"):
+	elif _prev():
 		_select((_sel + ITEMS.size() - 1) % ITEMS.size())
 	elif Input.is_action_just_pressed("jump"):
 		_buy(_sel)
-	elif Input.is_action_just_pressed("attack") or Input.is_action_just_pressed("shop"):
+	elif Input.is_action_just_pressed("attack") or Input.is_action_just_pressed("shop") or Input.is_action_just_pressed("pause"):
 		close()
 
 
@@ -237,6 +250,8 @@ func _input(event: InputEvent) -> void:
 		at = event.position
 	if at == null:
 		return
+	if at.y > main.VIEW.y:
+		return      # the phone's button panel: let the D-pad drive the menus
 	at.x -= main.ui_dx
 	get_viewport().set_input_as_handled()
 	if mode == "title":
@@ -550,7 +565,7 @@ func _draw_pause() -> void:
 		if label == "SOUND":
 			label = "SOUND: " + ("ON" if main.sound_on else "OFF")
 		_btn(Rect2(24, y, 112, MENU_H), label, i == _sel, F_RED if MENU[i] == "RESTART LEVEL" else F_BLUE, 8)
-	var hint := "TAP TO CHOOSE" if DisplayServer.is_touchscreen_available() or main._force_touch() else "LEFT/RIGHT  A CHOOSE  B RESUME"
+	var hint := "TAP TO CHOOSE" if DisplayServer.is_touchscreen_available() or main._force_touch() else "D-PAD  A CHOOSE  B RESUME"
 	PixelFont.draw_centered(self, _msg if _msg != "" else hint, 80, 134, GOLD if _msg != "" else CREAM, 6)
 
 
@@ -575,5 +590,5 @@ func _draw_shop() -> void:
 		else:
 			draw_texture_rect_region(Woolly.tex("bone"), Rect2(119, y + 2, 14, 14), Rect2(0, 0, 96, 96))
 			PixelFont.draw_text(self, "%d" % it.cost, Vector2(134, y + 6), GOLD, true, 9)
-	var hint := "TAP TWICE TO BUY" if DisplayServer.is_touchscreen_available() or main._force_touch() else "LEFT/RIGHT  A BUY  B CLOSE"
+	var hint := "TAP TWICE TO BUY" if DisplayServer.is_touchscreen_available() or main._force_touch() else "D-PAD  A BUY  B CLOSE"
 	PixelFont.draw_text(self, _msg if _msg != "" else hint, Vector2(10, 129), GOLD if _msg != "" else CREAM, true, 6)

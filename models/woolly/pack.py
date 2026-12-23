@@ -11,7 +11,7 @@ def save(n, im): cv2.imwrite(f"{OUT}/{n}.png", bleed(im))
 if "--draft" in sys.argv:   # test packing while frames are still rendering: fill the gaps with the previous ones
     import shutil; shutil.rmtree("/tmp/spd", ignore_errors=True); shutil.copytree("/tmp/old/sp", "/tmp/spd"); shutil.copytree("/tmp/sp", "/tmp/spd", dirs_exist_ok=True)
 SP = "/tmp/spd" if "--draft" in sys.argv else "/tmp/sp"
-data = {}; HERO = ["idle", "run", "jump", "punch", "push", "hurt", "cheer"]; BOSS = ["idle", "walk", "crouch", "up", "down", "land", "hurt", "dizzy"]; MAP = ["front", "side", "back"]
+data = {}; HERO = ["idle", "run", "jump", "punch", "push", "hurt", "cheer", "duck", "crawl", "low", "hold", "holdrun", "holdjump", "ride"]; BOSS = ["idle", "walk", "crouch", "up", "down", "land", "hurt", "dizzy"]; MAP = ["front", "side", "back"]
 CAST = [(w, HERO, 135, 480, 1.12, 1.) for w in ("tigey", "froggy", "ellie", "tangle", "dozey", "pan", "dino")]+[("pinky", ["hop", "hit"], 135, 480, 1.12, 1.), ("bunny", ["hop", "hit"], 135, 480, 1.12, 1.), ("jessica", ["sad", "happy"], 135, 480, 1.12, 1.), ("teddy", BOSS, 235, 800, 1.15, 1.85), ("quackers", BOSS, 235, 800, 1.15, 1.85)]+[("map_"+w, MAP, 68, 240, 1.12, .92) for w in ("tigey", "tangle", "dozey", "dino")]
 def packed(who, order, pxu, sz, cz, big):
     fr, an = [], {}; sc = 1. if sz == 240 else S
@@ -40,8 +40,8 @@ for f in glob.glob("/tmp/fl_*.png"):
     if n.endswith("_fill"): a = im[..., 3:].astype(np.float32)/255; cv2.imwrite(f"{OUT}/{n}.png", (im[..., :3]*a+im[..., :3][a[..., 0] > .9].mean(0)*(1-a)).astype(np.uint8)); continue
     if n.endswith("_side"): im = fade(im, "right", 34); save(n, im); save(n+"r", im[:, ::-1].copy()); continue
     save(n, fade(im, "top", 24) if n.endswith("_bottom") else im)
-for k in ("bee", "pins"): save(k, res(np.hstack([rd(f"/tmp/sp/{k}_{i:02d}.png") for i in range(4)]), 800, 200))
-for n in ("left", "right", "jump", "attack", "swap", "pause", "sound", "mute", "shield", "map1", "map2"): save("ui_"+n, rd(f"/tmp/ui_{n}.png"))
+for k in ("bee", "pins", "inch"): save(k, res(np.hstack([rd(f"/tmp/sp/{k}_{i:02d}.png") for i in range(4)]), 800, 200))
+for n in ("left", "right", "up", "down", "a", "b", "x", "y", "start", "select", "pause", "sound", "mute", "shield", "map1", "map2"): save("ui_"+n, rd(f"/tmp/ui_{n}.png"))
 lg = rd("/tmp/ui_logo.png"); ys, xs = np.where(lg[..., 3] > 6); c = max(770-xs.min(), xs.max()-770); save("ui_logo", lg[ys.min():ys.max()+1, 770-c:770+c].copy())
 g = np.random.default_rng(1); fe = sum(np.abs(np.fft.ifft2(np.fft.fft2(g.normal(0, 1, (512, 512)))*np.exp(-(np.fft.fftfreq(512)[None]*a)**2-(np.fft.fftfreq(512)[:, None]*b)**2)).real)*k for a, b, k in ((18, 3, 1.), (3, 18, 1.), (30, 30, 4.)))   # tileable matted-wool texture
 fe = (fe-fe.mean())/fe.std(); cv2.imwrite(f"{OUT}/felt.png", np.dstack([np.where(fe > 0, 255, 0)]*3+[np.clip(np.abs(fe)*26, 0, 110)]).astype(np.uint8))

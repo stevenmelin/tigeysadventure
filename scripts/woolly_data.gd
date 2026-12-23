@@ -5,9 +5,9 @@ const PX_PER_UNIT := 0.1202   # game px per render px for the heroes (each toy a
 const CHARS := {
 	"tigey": {
 		"cols": 9,
-		"rows": 6,
-		"w": 202,
-		"h": 261,
+		"rows": 8,
+		"w": 246,
+		"h": 270,
 		"foot": 242.88,
 		"ppu": 0.12015,
 		"anims": {
@@ -38,14 +38,42 @@ const CHARS := {
 			"cheer": [
 				40,
 				12
+			],
+			"duck": [
+				52,
+				1
+			],
+			"crawl": [
+				53,
+				6
+			],
+			"low": [
+				59,
+				2
+			],
+			"hold": [
+				61,
+				1
+			],
+			"holdrun": [
+				62,
+				6
+			],
+			"holdjump": [
+				68,
+				1
+			],
+			"ride": [
+				69,
+				1
 			]
 		}
 	},
 	"froggy": {
 		"cols": 9,
-		"rows": 6,
-		"w": 184,
-		"h": 258,
+		"rows": 8,
+		"w": 236,
+		"h": 267,
 		"foot": 242.16,
 		"ppu": 0.12015,
 		"anims": {
@@ -76,14 +104,42 @@ const CHARS := {
 			"cheer": [
 				38,
 				12
+			],
+			"duck": [
+				50,
+				1
+			],
+			"crawl": [
+				51,
+				6
+			],
+			"low": [
+				57,
+				2
+			],
+			"hold": [
+				59,
+				1
+			],
+			"holdrun": [
+				60,
+				6
+			],
+			"holdjump": [
+				66,
+				1
+			],
+			"ride": [
+				67,
+				1
 			]
 		}
 	},
 	"ellie": {
 		"cols": 9,
-		"rows": 5,
-		"w": 220,
-		"h": 252,
+		"rows": 7,
+		"w": 307,
+		"h": 261,
 		"foot": 234.96,
 		"ppu": 0.12015,
 		"anims": {
@@ -114,14 +170,42 @@ const CHARS := {
 			"cheer": [
 				32,
 				8
+			],
+			"duck": [
+				40,
+				1
+			],
+			"crawl": [
+				41,
+				6
+			],
+			"low": [
+				47,
+				2
+			],
+			"hold": [
+				49,
+				1
+			],
+			"holdrun": [
+				50,
+				6
+			],
+			"holdjump": [
+				56,
+				1
+			],
+			"ride": [
+				57,
+				1
 			]
 		}
 	},
 	"tangle": {
 		"cols": 9,
-		"rows": 5,
-		"w": 213,
-		"h": 261,
+		"rows": 7,
+		"w": 246,
+		"h": 270,
 		"foot": 242.88,
 		"ppu": 0.12015,
 		"anims": {
@@ -152,14 +236,42 @@ const CHARS := {
 			"cheer": [
 				34,
 				8
+			],
+			"duck": [
+				42,
+				1
+			],
+			"crawl": [
+				43,
+				6
+			],
+			"low": [
+				49,
+				2
+			],
+			"hold": [
+				51,
+				1
+			],
+			"holdrun": [
+				52,
+				6
+			],
+			"holdjump": [
+				58,
+				1
+			],
+			"ride": [
+				59,
+				1
 			]
 		}
 	},
 	"dozey": {
 		"cols": 9,
-		"rows": 5,
-		"w": 220,
-		"h": 273,
+		"rows": 7,
+		"w": 243,
+		"h": 282,
 		"foot": 251.52,
 		"ppu": 0.12015,
 		"anims": {
@@ -190,14 +302,42 @@ const CHARS := {
 			"cheer": [
 				34,
 				8
+			],
+			"duck": [
+				42,
+				1
+			],
+			"crawl": [
+				43,
+				6
+			],
+			"low": [
+				49,
+				2
+			],
+			"hold": [
+				51,
+				1
+			],
+			"holdrun": [
+				52,
+				6
+			],
+			"holdjump": [
+				58,
+				1
+			],
+			"ride": [
+				59,
+				1
 			]
 		}
 	},
 	"pan": {
 		"cols": 9,
-		"rows": 5,
-		"w": 183,
-		"h": 255,
+		"rows": 7,
+		"w": 228,
+		"h": 264,
 		"foot": 237.12,
 		"ppu": 0.12015,
 		"anims": {
@@ -228,14 +368,42 @@ const CHARS := {
 			"cheer": [
 				32,
 				8
+			],
+			"duck": [
+				40,
+				1
+			],
+			"crawl": [
+				41,
+				6
+			],
+			"low": [
+				47,
+				2
+			],
+			"hold": [
+				49,
+				1
+			],
+			"holdrun": [
+				50,
+				6
+			],
+			"holdjump": [
+				56,
+				1
+			],
+			"ride": [
+				57,
+				1
 			]
 		}
 	},
 	"dino": {
 		"cols": 9,
-		"rows": 6,
-		"w": 217,
-		"h": 257,
+		"rows": 8,
+		"w": 240,
+		"h": 268,
 		"foot": 244.32,
 		"ppu": 0.12015,
 		"anims": {
@@ -266,6 +434,34 @@ const CHARS := {
 			"cheer": [
 				38,
 				8
+			],
+			"duck": [
+				46,
+				1
+			],
+			"crawl": [
+				47,
+				6
+			],
+			"low": [
+				53,
+				2
+			],
+			"hold": [
+				55,
+				1
+			],
+			"holdrun": [
+				56,
+				6
+			],
+			"holdjump": [
+				62,
+				1
+			],
+			"ride": [
+				63,
+				1
 			]
 		}
 	},

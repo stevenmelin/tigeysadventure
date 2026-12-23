@@ -1,5 +1,5 @@
 extends Node2D
-## Dodge-me toys: "bee" (Buzz, flies loops around home) and "pins" (Prickles the pincushion, patrols its platform).
+## Dodge-me toys: "inch" (Inchy, a caterpillar so flat only LOW attacks reach it), "bee" (Buzz, flies loops around home) and "pins" (Prickles the pincushion, patrols its platform).
 ## One hit defeats them. Same interface as bunny.gd. Node origin = bottom-centre.
 
 const Woolly := preload("res://scripts/woolly.gd")
@@ -24,11 +24,15 @@ func _ready() -> void:
 	_sprite.hframes = 4
 	_sprite.texture_filter = Woolly.LINEAR
 	_sprite.scale = Vector2.ONE * 0.105
-	_sprite.position = Vector2(0, -7.0 if kind == "pins" else -8.0)
+	_sprite.position = Vector2(0, {"pins": -7.0, "bee": -8.0, "inch": -6.2}[kind])
+	if kind == "inch":
+		_sprite.scale *= 1.15
 	add_child(_sprite)
 
 
 func body_rect() -> Rect2:
+	if kind == "inch":
+		return Rect2(position + Vector2(-7.0, -4.5), Vector2(14, 4.5))
 	return Rect2(position + Vector2(-5.5, -11), Vector2(11, 9.5))
 
 
@@ -64,7 +68,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		if main.is_solid_at(position + Vector2(dir * 8.0, -5.0)) or not main.is_solid_at(position + Vector2(dir * 7.0, 2.0)):
 			dir = -dir
-		position.x += dir * PINS_SPEED * delta
+		position.x += dir * (PINS_SPEED if kind == "pins" else 11.0) * delta
 		_sprite.frame = int(_t * 8.0) % 4
-		_sprite.scale = Vector2.ONE * 0.105 * Vector2(1.0 + 0.05 * sin(_t * 12.0), 1.0 - 0.05 * sin(_t * 12.0))
+		_sprite.scale = Vector2.ONE * (0.121 if kind == "inch" else 0.105) * Vector2(1.0 + 0.05 * sin(_t * 12.0), 1.0 - 0.05 * sin(_t * 12.0))
 	_sprite.flip_h = dir > 0      # rendered facing left

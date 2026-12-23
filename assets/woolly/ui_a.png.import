@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ck7g1ehenjj68"
-path="res://.godot/imported/ui_jump.png-66e6fc4c10b3a592431dfe483c3a228a.ctex"
+uid="uid://3n1qho70pkq2"
+path="res://.godot/imported/ui_a.png-c78a679c754577c8940dbe1938f411f0.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/woolly/ui_jump.png"
-dest_files=["res://.godot/imported/ui_jump.png-66e6fc4c10b3a592431dfe483c3a228a.ctex"]
+source_file="res://assets/woolly/ui_a.png"
+dest_files=["res://.godot/imported/ui_a.png-c78a679c754577c8940dbe1938f411f0.ctex"]
 
 [params]
 

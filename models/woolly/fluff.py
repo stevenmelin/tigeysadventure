@@ -164,5 +164,40 @@ def soft():
         for k in range(6): x = -.42+k*.168; level.K.knit(tube([(x+.06*math.sin(j*2*math.pi/6+k*2), -.12-.12*(k % 2), (j-1)*T_/6) for j in range(9)], .085, .085, nu=24, nv=90, ends=(False, False)), 12, None, solid(lin(("#3f9a3a", "#5dba45", "#2f8238")[k % 3])*1.1), n=7000, ln=.07)
         for k in range(8): g = G_(k+3); level.leaf(np.array([g.uniform(-.40, .40), -.42-.02*k, .12+k*T_/9]), .44, .14, g.uniform(-150, 150), lin("#7ccf4a")*g.uniform(.8, 1.1))
     pr("vines", 1.2, 1.0, U/2/Y, vines)
+def letter(ch, k=.50, z=0.):
+    f = bpy.data.fonts.load(os.path.abspath("../../assets/fredoka-bold.ttf")); cu = bpy.data.curves.new("t", "FONT"); cu.body = ch; cu.font = f; cu.size = k; cu.extrude = .05; cu.bevel_depth = .022; cu.bevel_resolution = 5; cu.align_x = "CENTER"; o = bpy.data.objects.new("t", cu); bpy.context.scene.collection.objects.link(o); bpy.context.view_layer.update(); m = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(o)
+    V = np.array([v.co[:] for v in m.vertices]); m.calc_loop_triangles(); F = np.array([q.vertices[:] for q in m.loop_triangles]); c = (V.max(0)+V.min(0))/2; mesh("L"+ch, np.stack([V[:, 0]-c[0], -.24-V[:, 2], V[:, 1]-c[1]+z], 1), F, np.tile(ui.CR, (len(V), 1)), FELT())
+def pad():      # controller face buttons + full D-pad
+    ui.Bag = Plush
+    def one(n, col, fn): ui.fresh((220, 220), 212); level.K = Plush(); CNT[0] = 0; ui.disc(lin(col)*1.1); fn(); finish(n, 0); shoot(f"/tmp/ui_{n}.png"); print("DONE", n, flush=True)
+    for n, c in (("a", "#4fa84a"), ("b", "#d8423a"), ("x", "#3b82c9"), ("y", "#e6a52b")): one(n, c, lambda n=n: letter(n.upper(), .62))
+    one("up", "#5a5f78", lambda: ui.L([(0, -.2), (0, .2)], [(-.17, .02), (0, .2), (.17, .02)])); one("down", "#5a5f78", lambda: ui.L([(0, .2), (0, -.2)], [(-.17, -.02), (0, -.2), (.17, -.02)]))
+    one("left", "#5a5f78", lambda: ui.L([(.2, 0), (-.2, 0)], [(-.02, .17), (-.2, 0), (-.02, -.17)])); one("right", "#5a5f78", lambda: ui.L([(-.2, 0), (.2, 0)], [(.02, .17), (.2, 0), (.02, -.17)]))
+    for n in ("start", "select"):
+        ui.fresh((330, 130), 212); level.K = Plush(); CNT[0] = 0; level.K.knit(tube([(-.70, 0, 0), (0, 0, 0), (.70, 0, 0)], [(0, .10), (.12, .22), (.88, .22), (1, .10)], [(0, .10), (.12, .22), (.88, .22), (1, .10)], front=(0, -1, 0), nu=40, nv=80), 20, None, solid(lin("#8b63b8")*1.05), n=26000, ln=.045); letter(n.upper(), .30); finish(n, 0); shoot(f"/tmp/ui_{n}.png"); print("DONE", n, flush=True)
+def under():    # things to crawl under, sheets of 5 tiles: left end, 3 repeating, right end
+    w = 2.5*U; Br, Lt = lin("#a5714a")*1.1, lin("#f0cf9a")*1.1
+    fresh(); E = tube([(-w+.04, 0, -.60), (0, 0, -.60), (w-.04, 0, -.60)], .60, .56, front=(0, 0, 1), nu=72, nv=120)
+    level.K.knit(E, 48, 60, lambda u, w_, v: np.where((np.abs(np.asarray(u)) < .8)[..., None], lin("#7ccf4a"), np.where((np.abs(np.sin(np.asarray(u)*4.5+np.sin(np.asarray(v)*40)*.4)) < .25)[..., None], Br*.62, Br)), n=90000, ln=.085, spread=.6)
+    for s in (-1, 1):
+        x = s*(w-.03)
+        for r, c in ((.50, Lt), (.34, Br*.8), (.22, Lt)): level.K.knit(ell((x-s*.10*(r < .5), -.33, -.60), (.07, .20*r/.5+.12, r)), 14, None, solid(c), n=5000, ln=.04)
+    for i, x in enumerate((-1.6, .5, 1.9)): level.leaf(np.array([x, -.55, -.16]), .42, .13, (-60, 50, 20)[i], lin("#58b83c"))
+    for i, x in enumerate((-.6, 1.2)): level.K.knit(tube([(x, -.60, -.75), (x, -.64, -.62), (x, -.66, -.52)], .05, .05, nu=16), 8, None, solid(Lt), n=900, ln=.02); level.K.knit(ell((x, -.68, -.46), (.15, .13, .09)), 10, None, solid(lin("#f0445a")), n=3500, ln=.03)
+    finish("log", 0); shot2("pr_log", 5, 1.4, 0, -.3*U/Y, 40)
+    fresh()
+    for k in range(15): x = -w+(k+.5)*w*2/15; level.K.knit(tube([(x, -.70, -.16), (x, 0, -.14), (x, .8, -.14)], .20, .13, front=(0, 0, 1), nu=28, nv=30), 14, None, solid((Lt if k % 2 else Br)*(.95+.1*(k % 3 == 0))), n=6000, ln=.05)
+    for y, z in ((-.74, -.36), (-.70, .50)): level.K.knit(tube([(-w, y, z), (0, y, z-.06), (w, y, z)], .07, .07, nu=20, nv=90), 12, None, solid(lin("#fff0cf")*1.1), n=16000, ln=.04)
+    for k in range(6): x = -w+k*w*2/5; x = max(-w+.10, min(w-.10, x)); level.K.knit(tube([(x, -.72, -.5), (x, -.72, .1), (x, -.72, .62)], .09, .09, nu=20), 12, None, solid(lin("#d8623a")), n=5000, ln=.045); level.K.knit(ell((x, -.72, .68), (.13,)*3), 10, None, solid(lin("#ffd23c")*1.1), n=3500, ln=.05)
+    finish("bridge", 0); shot2("pr_bridge", 5, 2.0, 0, 0, 40)
+    def spot():    # "throw your buddy here" sign: a big arrow pointing up with a Y button
+        level.K.knit(tube([(0, 0, 0), (0, 0, .5), (0, 0, .9)], .07, .07, nu=20), 10, None, solid(Br), n=4000, ln=.03); o = np.array([(0, .62), (.52, .08), (.26, .08), (.26, -.48), (-.26, -.48), (-.26, .08), (-.52, .08)]); o = np.vstack([np.linspace(o[i], o[(i+1) % 7], 8, endpoint=False) for i in range(7)]); level.felt("ar", o, .08, basis((0, -1, 0)), lin("#ffc93c")*1.1, np.array([0, -.10, 1.25]), lin("#ffffff"))
+        level.K.knit(ell((0, -.20, 1.10), (.21, .06, .21)), 14, None, solid(lin("#d8622a")), n=5000, ln=.03); letter("Y", .34, 1.10)
+    pr("spot", 1.4, 2.1, 1.0, spot)
+def inch(i):    # Inchy: a flat fuzzy caterpillar, too low to hit standing up
+    t = i/4*2*math.pi; cs = [lin(c)*1.1 for c in ("#8fd94a", "#5fbf4a", "#8fd94a", "#5fbf4a", "#ffd23c")]
+    for k in range(5): x = .44-.21*k-.02*math.sin(t); z = -.30+.07*max(0, math.sin(t+k*1.1)); level.K.knit(ell((x, 0, z), (.15, .15, .135+.02*(k == 4))), 12, None, solid(cs[k]), n=5200, ln=.05); level.G.skin(ell((x, -.10, -.43), (.045, .05, .035)), solid(lin("#d8622a")))
+    face((0, -.145), ((-.47, z+.02), (-.36, z+.02)), .032)
+    for x in (-.44, -.36): level.K.cord([(x, -.02, z+.11), (x-.03, -.03, z+.20), (x-.07, -.04, z+.25)], .012, lin("#2b2228")); level.K.knit(ell((x-.07, -.04, z+.26), (.032,)*3), 8, None, solid(lin("#f0445a")), n=500, ln=.02)
 if __name__ == "__main__":
-    for a in sys.argv[1:]: {"props": props, "cotton": cotton, "trees": trees, "back": back, "foes": foes, "boxes": boxes, "soft": soft, "maps": maps}[a]() if not a in FT else terrain(a)
+    for a in sys.argv[1:]: {"props": props, "cotton": cotton, "trees": trees, "back": back, "foes": foes, "boxes": boxes, "soft": soft, "pad": pad, "under": under, "inch": lambda: frames("inch", 4, inch), "maps": maps}[a]() if not a in FT else terrain(a)

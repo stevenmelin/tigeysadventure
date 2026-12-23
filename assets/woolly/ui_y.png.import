@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cbbisc6lsmw42"
-path="res://.godot/imported/ui_swap.png-a8803b0d5b47c744566901398acd1e07.ctex"
+uid="uid://cautkw0cl6o36"
+path="res://.godot/imported/ui_y.png-6410863e679676a093ccb680550ac703.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/woolly/ui_swap.png"
-dest_files=["res://.godot/imported/ui_swap.png-a8803b0d5b47c744566901398acd1e07.ctex"]
+source_file="res://assets/woolly/ui_y.png"
+dest_files=["res://.godot/imported/ui_y.png-6410863e679676a093ccb680550ac703.ctex"]
 
 [params]
 

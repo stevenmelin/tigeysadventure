@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b43o2bv3v7du"
-path="res://.godot/imported/ui_attack.png-0668f605ad2c0c2b4eddb937e9b2d5a8.ctex"
+uid="uid://w6l8ck0k75pu"
+path="res://.godot/imported/bridge.png-8023e7830f87d6b62927d173e14ac14d.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/woolly/ui_attack.png"
-dest_files=["res://.godot/imported/ui_attack.png-0668f605ad2c0c2b4eddb937e9b2d5a8.ctex"]
+source_file="res://assets/woolly/bridge.png"
+dest_files=["res://.godot/imported/bridge.png-8023e7830f87d6b62927d173e14ac14d.ctex"]
 
 [params]
 

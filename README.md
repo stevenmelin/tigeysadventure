@@ -39,14 +39,22 @@ Sound starts after your first tap. The speaker icon in the top-right corner (or 
 
 ## Controls
 
-| Action | Keyboard | Gamepad | iPhone (on-screen) |
+| Action | Keyboard | Gamepad | Phone (on-screen) |
 |---|---|---|---|
 | Walk | ← → or A D | D-pad / left stick | ◀ ▶ |
-| Jump (hold for higher) | Z, Space, ↑ or W | A | **A** |
-| Attack / pick up / throw crate | X or J | X or B | **B** |
-| Swap Tigey ⇄ Ellie | C, Shift or L | Y, RB or Select | **SWAP** |
+| Crouch, then crawl | ↓ or S | Down | ▼ |
+| Look up / aim a buddy throw high | ↑ or W | Up | ▲ |
+| Jump (hold for higher) | Z, Space or K | A | **A** |
+| Attack / pick up / throw crate (low while crouched) | X or J | B | **B** |
+| Swap leader ⇄ buddy | C, Shift or L | X, RB or Select | **X** or **SELECT** |
+| Buddy up, press again to throw | V or I | Y or LB | **Y** |
+| Menu | Esc or Tab | Start | **START** |
 
-On iPhone held upright, the game fills the top of the screen and the buttons sit below it, Game Boy style. Turned sideways, the buttons float over the game. Tap the game once first so it accepts touch.
+Down + A drops through a soft ledge. With a controller connected the on-screen buttons hide; touch the screen to get them back.
+
+Phone upright: picture on top, buttons below. Sideways: the picture fills the whole screen and see-through buttons sit on top of it. iPhone Safari keeps its own bars; Share > Add to Home Screen opens the game without them.
+
+**Buddy throws and crawling are required:** every main level has a high ledge with a yellow Y sign (throw the buddy up, the hero follows) and a log to crawl under. `tools/levels/levels.py` proves that no main level can be finished without both.
 
 ## What's in the demo
 - **Tigey + Ellie (Donkey Kong Country style):** the one you control leads and the other follows. Getting hit knocks the leader away and the follower takes over. Get hit with only one left and it's game over. Swap any time with SWAP.

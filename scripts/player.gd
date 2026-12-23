@@ -16,6 +16,9 @@ const TEXTURES := {
 const SHORT_RANGE := ["tigey", "tangle", "dozey", "dino"]
 const LONG_RANGE := ["ellie", "pan", "froggy"]
 const TONGUE_LEN := 52.0
+const STAND_H := 20.0          # too tall for a one-tile gap: crouch and crawl
+const CROUCH_H := 10.0
+const CRAWL := 0.55            # crawl speed, share of walking speed
 
 # Unique stats per character:
 # - Tigey: balanced all-rounder
@@ -67,7 +70,15 @@ var party: Array = ["tigey", "ellie"]
 var facing := 1
 var puppet: RefCounted = null   # knitted level: plays the pre-rendered 3D toy
 var bot_x = null       # replay test drives the hero with this
+var bot_up := false
+var bot_down := false
 var pushing := false   # set by main while shoving a boulder: strain pose + sweat
+var crouching := false
+var stacked := false           # the buddy is riding on our head
+var leap := {}                 # {from, to, t}: jumping over to a buddy who landed after a throw
+var waiting := false           # buddy in the air
+var _shape: RectangleShape2D
+var _shape_node: CollisionShape2D
 var dead := false
 var controls_locked := false
 var last_safe := Vector2.ZERO
@@ -94,10 +105,12 @@ func _ready() -> void:
 	collision_mask = 1
 	floor_snap_length = 4.0
 	var shape := RectangleShape2D.new()
-	shape.size = Vector2(10, 15)
+	shape.size = Vector2(10, STAND_H)
 	var cs := CollisionShape2D.new()
 	cs.shape = shape
-	cs.position = Vector2(0, -7.5)
+	cs.position = Vector2(0, -STAND_H / 2.0)
+	_shape = shape
+	_shape_node = cs
 	add_child(cs)
 	_sprite = Sprite2D.new()
 	_sprite.hframes = FRAME_COUNT
@@ -142,14 +155,14 @@ func _draw_shield() -> void:
 		_shield_fx.draw_line(Vector2(facing * 6.0, -14.0), tip, Color(0.94, 0.42, 0.55), 2.0)
 		_shield_fx.draw_circle(tip, 2.0, Color(0.94, 0.42, 0.55))
 	if member_hp.get(leader(), 1) > 1:
-		_shield_fx.draw_arc(Vector2(0, -12), 13.0, 0.0, TAU, 40, Color(0.75, 0.92, 1.0, 0.38), 0.9, true)
+		_shield_fx.draw_arc(Vector2(0, -7 if crouching else -12), 10.0 if crouching else 13.0, 0.0, TAU, 40, Color(0.75, 0.92, 1.0, 0.38), 0.9, true)
 
 
 ## Two-ply yarn tongue with a pom-pom tip; shoots out, wobbles, snaps back.
 func _draw_yarn_tongue() -> void:
 	var u := (_attack_t - ATTACK_ACTIVE_FROM) / (ATTACK_TIME - 0.03 - ATTACK_ACTIVE_FROM)
 	var reach := TONGUE_LEN * sin(clampf(u, 0.0, 1.0) * PI) ** 0.6
-	var from := Vector2(facing * 6.0, -15.0)
+	var from := Vector2(facing * (9.0 if crouching else 6.0), -5.5 if crouching else -15.0)
 	var n := int(reach / 1.6) + 1
 	for i in n:
 		var p := from + Vector2(facing * reach * i / n, sin(i * 0.55 + _attack_t * 50.0) * 1.3 * (1.0 - u))
@@ -180,12 +193,89 @@ func is_attacking() -> bool:
 
 
 func body_rect() -> Rect2:
-	return Rect2(position + Vector2(-5, -15), Vector2(10, 15))
+	return Rect2(position + Vector2(-5, -9), Vector2(10, 9)) if crouching else Rect2(position + Vector2(-5, -15), Vector2(10, 15))
+
+
+func head_y() -> float:
+	return position.y - (CROUCH_H if crouching else STAND_H)
+
+
+func can_stand() -> bool:
+	return not main.is_box_solid(Rect2(position + Vector2(-4.5, -STAND_H + 0.5), Vector2(9, STAND_H - CROUCH_H)))
+
+
+func _set_crouch(on: bool) -> void:
+	if on == crouching:
+		return
+	crouching = on
+	var h := CROUCH_H if on else STAND_H
+	_shape.size = Vector2(10, h)
+	_shape_node.position = Vector2(0, -h / 2.0)
+	if puppet:
+		puppet.kick(-2.5 if on else 2.5)
+
+
+## Y button: buddy up, then throw. Up aims the throw high.
+func _on_stack_pressed() -> void:
+	if stacked:
+		_throw_buddy()
+		return
+	if carrying or is_attacking() or not is_on_floor():
+		return
+	if party.size() < 2 or crouching:
+		main.play_sfx("clink")
+		if party.size() < 2:
+			main.hint("NO BUDDY!", "BREAK A CRATE TO GET ONE")
+		return
+	stacked = true
+	main.play_sfx("pick_up")
+	main.hint_once("stack", "BUDDY UP!", "Y AGAIN: THROW  UP: AIM HIGH  DOWN: GET OFF")
+
+
+func unstack() -> void:
+	stacked = false
+
+
+func _throw_buddy() -> void:
+	if main.is_box_solid(Rect2(position + Vector2(-4.5, -STAND_H * 2.0), Vector2(9, STAND_H))):
+		main.play_sfx("clink")      # no room above our head
+		return
+	stacked = false
+	waiting = true
+	velocity.x = 0.0
+	if puppet:
+		puppet.kick(4.0)
+	main.throw_buddy(follower(), position + Vector2(0, -STAND_H), facing, bot_up if bot_x != null else Input.is_action_pressed("move_up"))
+
+
+func join_buddy(at: Vector2) -> void:
+	waiting = false
+	leap = {"from": position, "to": at, "t": 0.0}
+	_set_crouch(false)
+	main.play_sfx("jump")
+
+
+func _update_leap(delta: float) -> void:
+	leap.t += delta / 0.42
+	var k := minf(leap.t, 1.0)
+	var top: float = maxf(16.0, 26.0 - absf(leap.to.y - leap.from.y) * 0.1)
+	position = leap.from.lerp(leap.to, k) - Vector2(0, sin(k * PI) * top)
+	facing = 1 if leap.to.x >= leap.from.x else -1
+	velocity = Vector2(facing * 60.0, -120.0 if k < 0.5 else 80.0)
+	history.append(position)
+	if history.size() > 40:
+		history.pop_front()
+	if k >= 1.0:
+		position = leap.to
+		velocity = Vector2.ZERO
+		leap = {}
+		last_safe = position
+	_animate(delta)
 
 
 func punch_rect() -> Rect2:
 	var x := 3.0 if facing > 0 else -19.0
-	return Rect2(position + Vector2(x, -15), Vector2(16, 11))
+	return Rect2(position + Vector2(x, -10), Vector2(16, 10)) if crouching else Rect2(position + Vector2(x, -15), Vector2(16, 10))
 
 
 func bounce(v: float) -> void:
@@ -205,12 +295,28 @@ func _refresh_texture() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	var can_act := not controls_locked and _hurt_t <= 0.0 and not dead
+	if not leap.is_empty():
+		_update_leap(delta)
+		return
+	var can_act := not controls_locked and _hurt_t <= 0.0 and not dead and not waiting
+	var down := can_act and (bot_down if bot_x != null else Input.is_action_pressed("move_down"))
+	if stacked and can_act and Input.is_action_just_pressed("move_down"):
+		unstack()
+		down = false
+	if down and is_on_floor() and not stacked and carrying == null:
+		_set_crouch(true)
+	elif crouching and can_stand():
+		_set_crouch(false)
 	var input_x := (Input.get_axis("move_left", "move_right") if bot_x == null else float(bot_x)) if can_act else 0.0
 
 	_coyote = COYOTE if is_on_floor() else _coyote - delta
 	if can_act and Input.is_action_just_pressed("jump"):
-		_jump_buffer = JUMP_BUFFER
+		if down and main.is_on_ledge(position):      # Down + jump: drop through a soft ledge
+			position.y += 6.0
+			_coyote = 0.0
+			_set_crouch(false)
+		elif not crouching or can_stand():
+			_jump_buffer = JUMP_BUFFER
 	else:
 		_jump_buffer -= delta
 
@@ -225,10 +331,15 @@ func _physics_process(delta: float) -> void:
 			_on_attack_pressed()
 		if can_act and Input.is_action_just_pressed("swap"):
 			_try_swap()
+		if can_act and Input.is_action_just_pressed("stack"):
+			_on_stack_pressed()
+			can_act = can_act and not waiting
 
 		var planted := is_attacking() and is_on_floor()
 		var spd := leader_stat("speed", WALK_SPEED)
-		var target := 0.0 if planted else input_x * spd
+		if crouching:
+			spd *= CRAWL
+		var target := 0.0 if planted or waiting else input_x * spd
 		var accel := ACCEL if is_on_floor() else AIR_ACCEL
 		if input_x == 0.0 or planted:
 			accel = FRICTION if is_on_floor() else AIR_ACCEL * 0.5
@@ -237,6 +348,7 @@ func _physics_process(delta: float) -> void:
 			facing = 1 if input_x > 0.0 else -1
 
 		if _jump_buffer > 0.0 and _coyote > 0.0:
+			_set_crouch(false)
 			velocity.y = leader_stat("jump", JUMP_VELOCITY)
 			_jump_buffer = 0.0
 			_coyote = 0.0
@@ -271,12 +383,15 @@ func _physics_process(delta: float) -> void:
 
 
 func _on_attack_pressed() -> void:
+	if stacked:
+		_throw_buddy()
+		return
 	if carrying:
 		carrying.throw(facing)
 		carrying = null
 		main.play_sfx("throw")
 		return
-	if is_on_floor():
+	if is_on_floor() and not crouching:
 		var c: Node = main.crate_touching(body_rect())
 		if c == null and is_long_range(leader()):
 			var rk: Node = main.rock_touching(body_rect())
@@ -304,20 +419,20 @@ func _update_attack(delta: float) -> void:
 	_shield_fx.queue_redraw()
 	if leader() == "froggy":
 		if _attack_t >= ATTACK_ACTIVE_FROM and _attack_t <= ATTACK_ACTIVE_TO + 0.04 and not _attack_done:
-			var r := Rect2(position.x + (6.0 if facing > 0 else -6.0 - TONGUE_LEN), position.y - 16.0, TONGUE_LEN, 8.0)
+			var r := Rect2(position.x + (6.0 if facing > 0 else -6.0 - TONGUE_LEN), position.y - (9.0 if crouching else 16.0), TONGUE_LEN, 9.0)
 			var wet: bool = main.resolve_water(r, facing)   # wet tongue also douses fire walls
 			if main.resolve_punch(r, facing) or wet:
 				_attack_done = true
 	elif leader() == "dino":
 		if _attack_t >= ATTACK_ACTIVE_FROM and _attack_t <= ATTACK_ACTIVE_TO and not _attack_done:
-			var hit_r: bool = main.resolve_punch(Rect2(position.x + 2.0, position.y - 16.0, 20.0, 16.0), 1)
-			var hit_l: bool = main.resolve_punch(Rect2(position.x - 22.0, position.y - 16.0, 20.0, 16.0), -1)
+			var hit_r: bool = main.resolve_punch(Rect2(position.x + 2.0, position.y - (10.0 if crouching else 16.0), 20.0, 10.0), 1)
+			var hit_l: bool = main.resolve_punch(Rect2(position.x - 22.0, position.y - (10.0 if crouching else 16.0), 20.0, 10.0), -1)
 			if hit_r or hit_l:
 				_attack_done = true
 	elif is_short_range(leader()):
 		if _attack_t >= ATTACK_ACTIVE_FROM and not _lunged:
 			_lunged = true
-			if is_on_floor():
+			if is_on_floor() and not crouching:
 				velocity.x = facing * PUNCH_LUNGE
 		if _attack_t >= ATTACK_ACTIVE_FROM and _attack_t <= ATTACK_ACTIVE_TO and not _attack_done:
 			if main.resolve_punch(punch_rect(), facing):
@@ -325,15 +440,16 @@ func _update_attack(delta: float) -> void:
 	else:
 		if _attack_t >= ATTACK_ACTIVE_FROM and not _attack_done:
 			_attack_done = true
-			main.spawn_water(position + Vector2(facing * 12, -13), facing)
+			main.spawn_water(position + Vector2(facing * 12, -5 if crouching else -13), facing)
 	if _attack_t >= ATTACK_TIME:
 		_attack_t = -1.0
 		_shield_fx.queue_redraw()
 
 
 func _try_swap() -> void:
-	if party.size() < 2 or carrying or is_attacking():
+	if party.size() < 2 or carrying or is_attacking() or waiting:
 		return
+	stacked = false
 	party.reverse()
 	_refresh_texture()
 	_shield_fx.queue_redraw()
@@ -359,10 +475,11 @@ func join(member: String) -> void:
 
 
 func take_hit(from_x: float) -> void:
-	if _invuln_t > 0.0 or dead or controls_locked or main.test_invuln:
+	if _invuln_t > 0.0 or dead or controls_locked or waiting or not leap.is_empty() or main.test_invuln:
 		return
 	var dir := 1 if position.x >= from_x else -1
 	_drop_carried()
+	stacked = false
 	_attack_t = -1.0
 	if member_hp.get(leader(), 1) > 1:
 		member_hp[leader()] -= 1
@@ -393,6 +510,8 @@ func take_hit(from_x: float) -> void:
 
 func fell_in_pit() -> void:
 	_drop_carried()
+	stacked = false
+	_set_crouch(false)
 	if party.size() > 1:
 		var lost: String = party.pop_front()
 		_refresh_texture()
@@ -433,7 +552,7 @@ func _animate(delta: float) -> void:
 	_ensure_shadow(8.0)
 	_shadow.visible = is_on_floor()
 	if puppet:
-		var pose := "hurt" if _hurt_t > 0.0 or dead else ("cheer" if main.is_won() and is_on_floor() else ("push" if pushing else ""))
+		var pose := "hurt" if _hurt_t > 0.0 or dead else ("cheer" if main.is_won() and is_on_floor() else ("push" if pushing else ("duck" if crouching else ("hold" if stacked or carrying else ""))))
 		puppet.update(delta, velocity, is_on_floor(), pose, _attack_t)
 		_sprite.flip_h = facing < 0
 		if pushing:

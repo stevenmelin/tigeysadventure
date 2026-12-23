@@ -175,11 +175,18 @@ if '"RESTART LEVEL"' not in overlay_src or "restart_level()" not in overlay_src:
 js = read("web/ios_audio.js")
 if "tigeyOnVisibility" not in js or "tigeyOnVisibility" not in main:
     fail("pause-on-exit not wired")
-buttons = art.get("BUTTON_ORDER", [])
 gd_buttons = re.findall(r'"(\w+)"', gd_const(main, "BUTTON_ACTIONS") or "")
-expected = {"left": "move_left", "right": "move_right", "jump": "jump", "attack": "attack", "swap": "swap"}
-if [expected.get(b, b) for b in buttons] != gd_buttons:
-    fail(f"main.gd BUTTON_ACTIONS {gd_buttons} does not match make_art.py BUTTON_ORDER {buttons}")
+buttons = re.findall(r'"(\w+)"', gd_const(main, "BUTTON_ART") or "")
+expected = {"left": "move_left", "right": "move_right", "up": "move_up", "down": "move_down", "a": "jump", "b": "attack", "x": "swap", "y": "stack", "start": "pause", "select": "swap"}
+if len(buttons) != 10 or [expected.get(b, b) for b in buttons] != gd_buttons:
+    fail(f"main.gd BUTTON_ACTIONS {gd_buttons} does not match BUTTON_ART {buttons}")
+for _a in set(gd_buttons):
+    if f'"{_a}": [KEY_' not in main or f'"{_a}": [JOY_' not in main:
+        fail(f"action {_a} has no keyboard key or no controller button")
+if 'src=\\"fullscreen.js\\"' not in read("export_presets.cfg") or "tigeyInsets" not in read("web/fullscreen.js") or "tigeyInsets" not in main:
+    fail("sideways full screen is not wired (web/fullscreen.js)")
+if 'aspect="expand"' not in read("project.godot"):
+    fail("project.godot must use stretch aspect expand, or black bars come back")
 
 lv = re.search(r"const LEVEL := \[(.*?)\]", main, re.S)
 rows = re.findall(r'"([^"]*)"', lv.group(1)) if lv else []
@@ -268,12 +275,17 @@ for _rel in gd_files():
 import os as _os
 _wd = read("scripts/woolly_data.gd")
 _root = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..")
-for _n in set(_re.findall(r'\["(world_\d+)"', _wd)) | set(_re.findall(r'^\t"(\w+)": \{', _wd, _re.M)) | {"bone", "poms", "felt", "block", "crate", "rock", "boulder", "stone", "barrel", "cage", "sign", "spikes", "fire", "fire_top", "vines", "leaves", "yarnball", "leafshot", "heart", "pillow", "cloudplat", "cloud0", "cloud1", "cloud2", "arch", "flag", "patch0", "patch1", "patch2", "sbutton", "bee", "pins", "water", "zap", "bubble", "flower0", "flower1", "flower2", "ui_logo", "ui_map1", "ui_map2", "ui_pause", "ui_sound", "ui_mute", "ui_shield", "ui_left", "ui_right", "ui_jump", "ui_attack", "ui_swap"} | {f"fl_{t}_{p}" for t in ("jungle", "rain", "snow", "pond", "ember", "cloud") for p in ("fill", "top", "cap", "side", "sider", "bottom", "ledge")} | {f"tree_{t}" for t in ("jungle", "rain", "snow", "pond", "ember", "cloud")} | {l + t for l in ("sky", "far", "mid") for t in ("", "_rain", "_snow", "_pond", "_ember", "_cloud")}:
+for _n in set(_re.findall(r'\["(world_\d+)"', _wd)) | set(_re.findall(r'^\t"(\w+)": \{', _wd, _re.M)) | {"bone", "poms", "felt", "block", "crate", "rock", "boulder", "stone", "barrel", "cage", "sign", "spikes", "fire", "fire_top", "vines", "leaves", "yarnball", "leafshot", "heart", "pillow", "cloudplat", "cloud0", "cloud1", "cloud2", "arch", "flag", "patch0", "patch1", "patch2", "sbutton", "bee", "pins", "water", "zap", "bubble", "flower0", "flower1", "flower2", "ui_logo", "ui_map1", "ui_map2", "ui_pause", "ui_sound", "ui_mute", "ui_shield", "ui_left", "ui_right", "ui_up", "ui_down", "ui_a", "ui_b", "ui_x", "ui_y", "ui_start", "ui_select", "log", "bridge", "spot", "inch"} | {f"fl_{t}_{p}" for t in ("jungle", "rain", "snow", "pond", "ember", "cloud") for p in ("fill", "top", "cap", "side", "sider", "bottom", "ledge")} | {f"tree_{t}" for t in ("jungle", "rain", "snow", "pond", "ember", "cloud")} | {l + t for l in ("sky", "far", "mid") for t in ("", "_rain", "_snow", "_pond", "_ember", "_cloud")}:
     if not _os.path.exists(_os.path.join(_root, "assets/woolly", _n + ".png")):
         fail(f"assets/woolly/{_n}.png is missing")
 for _w in ("tigey", "tangle", "dozey", "dino", "ellie", "pan", "froggy", "pinky", "bunny", "jessica", "teddy", "quackers", "map_tigey", "map_tangle", "map_dozey", "map_dino"):
     if f'\t"{_w}": {{' not in _wd:
         fail(f"woolly_data.gd has no animation table for {_w}")
+for _w in ("tigey", "tangle", "dozey", "dino", "ellie", "pan", "froggy"):
+    _row = _re.search(r'^\t"%s": \{.*?^\t\}' % _w, _wd, _re.M | _re.S)
+    for _k in ("duck", "crawl", "low", "hold", "holdrun", "holdjump", "ride"):
+        if not _row or f'"{_k}"' not in _row.group(0):
+            fail(f"{_w} has no '{_k}' animation")
 if "borrow" in _wd or "DRAFT" in _wd:
     fail("woolly_data.gd was packed with --draft placeholder frames")
 if "_cache[n] = t" not in read("scripts/woolly.gd"):
