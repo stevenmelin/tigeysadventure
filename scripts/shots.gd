@@ -209,6 +209,16 @@ func _throw(h: CharacterBody2D, a: Array, b: Array, act: int) -> bool:
 func _flags() -> void:
 	var h: CharacterBody2D = main.hero
 	var bad := 0
+	for f in main._flags:      # standing still at a checkpoint is safe
+		h.party = ["tigey", "ellie"]
+		h.dead = false
+		_put(f)
+		h._invuln_t = 0.0
+		await _wait(10.0)
+		if h.party.size() < 2 or h.dead:
+			bad += 1
+			print("  hit while resting at checkpoint %s" % f)
+			break
 	main.test_invuln = true
 	for f in main._flags:
 		for dir in ["move_right", "move_left"]:
