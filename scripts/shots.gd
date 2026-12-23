@@ -23,9 +23,13 @@ func _ready() -> void:
 	elif "--replay" in args:
 		_replay()
 	elif "--smoke" in args:
-		Input.action_press("move_right")
-		await get_tree().create_timer(4.0).timeout
-		Input.action_release("move_right")
+		for k in 8:      # pace back and forth near the start (never off an edge), jumping
+			var act: String = ["move_right", "move_left"][k % 2]
+			Input.action_press(act)
+			Input.action_press("jump")
+			await get_tree().create_timer(0.45).timeout
+			Input.action_release(act)
+			Input.action_release("jump")
 		_quit()
 
 
