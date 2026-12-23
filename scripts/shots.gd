@@ -24,6 +24,8 @@ func _ready() -> void:
 		_replay()
 	elif "--moves" in args:
 		_moves()
+	elif "--flags" in args:
+		_flags()
 	elif "--smoke" in args:
 		for k in 8:      # pace back and forth near the start (never off an edge), jumping
 			var act: String = ["move_right", "move_left"][k % 2]
@@ -201,6 +203,36 @@ func _throw(h: CharacterBody2D, a: Array, b: Array, act: int) -> bool:
 		if absf(h.position.y - b[1]) < 2.5 and absf(h.position.x - b[0]) < 14.0:
 			return true
 	return false
+
+
+## Every checkpoint of this level (and the boss arena after it): touch it, walk on both ways, and check it is saved on the phone.
+func _flags() -> void:
+	var h: CharacterBody2D = main.hero
+	var bad := 0
+	main.test_invuln = true
+	for f in main._flags:
+		for dir in ["move_right", "move_left"]:
+			_put(f)
+			await _wait(0.4)
+			Input.action_press(dir)
+			await _wait(1.2)
+			Input.action_release(dir)
+			main.resume = {}
+			main._load_progress()
+			if int(main.resume.get("level", -1)) != main.current_level or Vector2(main.resume.get("x", 0), main.resume.get("y", 0)) != f:
+				bad += 1
+				print("  checkpoint %s not saved: %s" % [f, main.resume])
+	if main._has_boss_arena:
+		_put(Vector2(main._arena_left + 30.0, main.level_h - 32))
+		await _wait(4.0)
+		main.resume = {}
+		main._load_progress()
+		if not main.resume.get("boss", false) or not main._arena_locked:
+			bad += 1
+			print("  boss checkpoint not saved: %s" % main.resume)
+	print("FLAGS PASS level %d" % main.current_level if bad == 0 and h == main.hero else "FLAGS FAIL level %d" % main.current_level)
+	if not "--hang" in OS.get_cmdline_user_args():
+		_quit()
 
 
 ## The new moves with the real buttons: swap (X), stack / throw (Y), crouch, low hit on Inchy, buddy crate at a throw sign.

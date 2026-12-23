@@ -115,6 +115,8 @@ func _choose_dir(dx: float) -> void:
 			dir = 1
 		elif position.x > home_x + PATROL_RANGE:
 			dir = -1
+		if main.nears_flag(position, dir):
+			dir = -dir
 	if not main.is_solid_at(Vector2(position.x + dir * 12.0, position.y + 4.0)):
 		dir = -dir   # don't hop off ledges
 

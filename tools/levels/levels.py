@@ -23,7 +23,14 @@ class L:
             s.p(c, x, y)
     def log(s, x0, x1, y, top): s.cut(x0, x1, y); s.f(x0, x1, y+1, None, "l"); s.f(x0, x1, y+2, top)      # crawl through, no way over
     def bridge(s, x0, x1, y): s.cut(x0, x1, y); s.f(x0, x1, y+1, None, "g"); s.put("*", (x0+1, y), (x1-1, y))      # over or under
-    def rows(s): return ["".join(r) for r in s.g]
+    def calm(s):      # checkpoints are safe spots: no enemy starts next to a flag
+        for fy, r in [(y, r) for y, r in enumerate(s.g)]:
+            for fx, c in enumerate(r):
+                if c != "K": continue
+                for y in range(max(0, fy-3), min(len(s.g), fy+4)):
+                    for x in range(max(0, fx-4), min(len(r), fx+5)):
+                        if (s.g[y][x] in "bij" and y == fy and abs(x-fx) <= 3) or s.g[y][x] == "z": s.g[y][x] = "."
+    def rows(s): s.calm(); return ["".join(r) for r in s.g]
 LV = []
 def level(*a, **k): q = L(*a, **k); LV.append(q); return q
 

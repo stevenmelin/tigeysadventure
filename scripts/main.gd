@@ -147,6 +147,8 @@ static var cleared_levels := {}
 static var hearts := {}          # level -> bitmask of Stuffing Hearts found
 static var secrets := {}         # secret levels that have been opened
 static var friends := {}         # rescued buddies
+static var resume := {}          # saved on the phone: {level, x, y} or {level, boss}, so a restarted page continues here
+static var _music_player: AudioStreamPlayer = null   # one player for the whole session: no second copy of a song per restart
 static var checkpoint := {}      # {level, pos} - pillow flag touched in this level
 
 var hero: CharacterBody2D
@@ -237,6 +239,8 @@ var _voices: Array = []
 var _next_voice := 0
 var sound_on := true
 var build_id := ""
+static var crash_note := ""      # where the player was when the phone restarted the page (web/crash_note.js)
+var _alive_t := 0.0
 var upgrades := {}
 var overlay: Node2D
 var _web_visibility_cb = null
@@ -267,7 +271,7 @@ func _ready() -> void:
 	theme = meta.theme
 	bonus = meta.bonus
 	tint = meta.tint
-	Woolly.keep_theme(theme)
+	Woolly.keep_theme(theme, _team() + ["bunny", "pinky"] + (["teddy", "quackers", "jessica"] if meta.arena_col >= 0 else []))
 	get_viewport().snap_2d_transforms_to_pixel = false
 	get_viewport().snap_2d_vertices_to_pixel = false
 	_build_background()
@@ -279,6 +283,8 @@ func _ready() -> void:
 		build_id = str(JavaScriptBridge.eval("window.TIGEY_BUILD || ''", true))
 		_web_visibility_cb = JavaScriptBridge.create_callback(_on_web_visibility)
 		JavaScriptBridge.get_interface("window").tigeyOnVisibility = _web_visibility_cb
+		if not title_shown:
+			crash_note = str(JavaScriptBridge.eval("window.tigeyCrash ? window.tigeyCrash() : ''", true))
 	if boss_checkpoint and _has_boss_arena:
 		_start_at_boss()
 	else:
@@ -295,7 +301,7 @@ func _ready() -> void:
 	if build_id != "" and not _panel.visible:
 		_build_label_t = 5.0
 	var dev := false
-	for a in ["--tour", "--menus", "--smoke", "--replay", "--overview", "--moves"]:
+	for a in ["--tour", "--menus", "--smoke", "--replay", "--overview", "--moves", "--flags"]:
 		dev = dev or a in OS.get_cmdline_user_args()
 	if dev:
 		var bot: Node = load("res://scripts/shots.gd").new()
@@ -325,6 +331,7 @@ func heart_count(idx := -1) -> int:
 
 
 func new_game() -> void:
+	resume = {}
 	cleared_levels.clear()
 	hearts.clear()
 	secrets.clear()
@@ -347,10 +354,20 @@ func is_won() -> bool:
 	return _won
 
 
+## CONTINUE after the page was closed or restarted: straight back to the last checkpoint.
+func resume_run() -> void:
+	current_level = int(resume.level)
+	boss_checkpoint = resume.get("boss", false)
+	checkpoint = {} if boss_checkpoint else {"level": current_level, "pos": Vector2(resume.x, resume.y)}
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
 func start_level(idx: int) -> void:
 	current_level = clampi(idx, 0, LEVEL_COUNT - 1)
 	boss_checkpoint = false
 	checkpoint = {}
+	resume = {}
 	save_progress()
 	get_tree().paused = false
 	get_tree().reload_current_scene()
@@ -635,6 +652,7 @@ func _parse_level(rows: Array, arena_col: int) -> void:
 	hero.party = _team()
 	if checkpoint.get("level", -1) == current_level:
 		start = checkpoint.pos
+		hero._invuln_t = 2.0
 	hero.position = start
 	hero.z_index = 3
 	add_child(hero)
@@ -1125,9 +1143,12 @@ func crate_hits(rect: Rect2, dir: int) -> bool:
 func _build_audio() -> void:
 	_load_progress()
 	AudioServer.set_bus_mute(0, not sound_on)
-	_music = AudioStreamPlayer.new()
-	_music.process_mode = Node.PROCESS_MODE_ALWAYS
-	add_child(_music)
+	if not is_instance_valid(_music_player):
+		_music_player = AudioStreamPlayer.new()
+		_music_player.process_mode = Node.PROCESS_MODE_ALWAYS
+		get_tree().root.add_child.call_deferred(_music_player)
+	_music = _music_player
+	pause_music(false)
 	for i in SFX_VOICES:
 		var p := AudioStreamPlayer.new()
 		p.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -1147,6 +1168,8 @@ func _load_progress() -> void:
 	bones = int(cfg.get_value("progress", "bones", 0))
 	selected_short = str(cfg.get_value("progress", "selected_short", "tigey"))
 	selected_long = str(cfg.get_value("progress", "selected_long", "ellie"))
+	var run = cfg.get_value("run", "resume", {})
+	resume = run if run is Dictionary and int(run.get("level", -1)) in range(LEVEL_COUNT) and (run.get("boss", false) or (run.has("x") and run.has("y"))) else {}
 	for i in LEVEL_COUNT:
 		if int(cfg.get_value("hearts", "level_%d" % i, 0)) > 0:
 			hearts[i] = int(cfg.get_value("hearts", "level_%d" % i, 0))
@@ -1182,6 +1205,7 @@ func save_progress() -> void:
 		cfg.set_value("friends", who, friends.has(who))
 	for id in UPGRADE_IDS:
 		cfg.set_value("upgrades", id, upgrades.has(id))
+	cfg.set_value("run", "resume", resume)
 	var err := cfg.save(SETTINGS_PATH)
 	if err != OK:
 		push_error("Could not save %s (error %d)" % [SETTINGS_PATH, err])
@@ -1196,6 +1220,7 @@ func wipe_run() -> void:
 
 
 func restart_level() -> void:
+	resume = {}
 	boss_checkpoint = false
 	checkpoint = {}
 	wipe_run()
@@ -1329,18 +1354,37 @@ func play_sfx(sfx_name: String) -> void:
 	p.play()
 
 
+## Only touch the player when something changes: on the web every "unpause" starts the song again as a new sound.
+func pause_music(on: bool) -> void:
+	if _music.stream_paused != on:
+		_music.stream_paused = on
+
+
 func play_music(stream: AudioStreamOggVorbis, loop: bool, extra_db := 0.0) -> void:
-	stream.loop = loop
 	_music_extra_db = extra_db
-	_music.stream = stream
+	if _music_fade:
+		_music_fade.kill()
 	_music.volume_db = MUSIC_DB + extra_db
-	_music.play()
+	if _music.stream == stream and _music.playing:
+		return      # same song after a restart: let it play on
+	stream.loop = loop
+	_music.stream = stream
+	if _music.is_inside_tree():
+		_music.play()
+	else:
+		_music.play.call_deferred()
 
 
-func stop_music(fade := 0.6) -> void:
-	var t := create_tween()
-	t.tween_property(_music, "volume_db", -60.0, fade)
-	t.tween_callback(_music.stop)
+var _music_fade: Tween = null
+
+
+func stop_music(fade := 0.6, stop := true) -> void:
+	if _music_fade:
+		_music_fade.kill()
+	_music_fade = create_tween()
+	_music_fade.tween_property(_music, "volume_db", -60.0, fade)
+	if stop:
+		_music_fade.tween_callback(_music.stop)
 
 
 func spawn_fx(kind: String, pos: Vector2) -> Node2D:
@@ -1447,6 +1491,7 @@ func on_finish_sign_reached() -> void:
 	_won = true
 	hero.controls_locked = true
 	checkpoint = {}
+	resume = {}
 	cleared_levels[current_level] = true
 	save_progress()
 	spawn_fx("spark", _finish_sign_rect.get_center())
@@ -1497,6 +1542,7 @@ func _enter_gate() -> void:
 	_won = true
 	hero.controls_locked = true
 	checkpoint = {}
+	resume = {}
 	cleared_levels[current_level] = true
 	secrets[SECRET_OF[current_level]] = true
 	save_progress()
@@ -1551,6 +1597,7 @@ func _finish_boss() -> void:
 func _free_jessica() -> void:
 	jessica_free = true
 	boss_checkpoint = false
+	resume = {}
 	cleared_levels[current_level] = true
 	save_progress()
 	if _cage:
@@ -1574,7 +1621,7 @@ func on_player_fell() -> void:
 func on_player_died() -> void:
 	hero.controls_locked = true
 	wipe_run()
-	stop_music(0.3)
+	stop_music(0.3, false)
 	play_sfx("died")
 	_show_banner("OUCH!", "TRY AGAIN", 2.0)
 	get_tree().create_timer(1.6).timeout.connect(func(): get_tree().reload_current_scene())
@@ -1621,6 +1668,14 @@ func _physics_process(_delta: float) -> void:
 		_lock_arena()
 
 
+## Checkpoints are safe spots: patrolling enemies turn around before they reach one.
+func nears_flag(at: Vector2, dir: int) -> bool:
+	for f in _flags:
+		if absf(at.y - f.y) < 26.0 and (f.x - at.x) * dir > 0.0 and absf(f.x - at.x) < 52.0:
+			return true
+	return false
+
+
 ## Springs, checkpoint flags and false walls.
 func _update_toys(delta: float, pr: Rect2) -> void:
 	for k in _spring_t.keys():
@@ -1638,6 +1693,8 @@ func _update_toys(delta: float, pr: Rect2) -> void:
 	for f in _flags:
 		if checkpoint.get("pos", Vector2.INF) != f and pr.intersects(Rect2(f + Vector2(-6, -28), Vector2(12, 28))):
 			checkpoint = {"level": current_level, "pos": f}
+			resume = {"level": current_level, "x": f.x, "y": f.y}
+			save_progress()
 			spawn_fx("spark", f + Vector2(4, -18))
 			play_sfx("pick_up")
 			_show_banner("CHECKPOINT!", "", 1.2)
@@ -1722,6 +1779,8 @@ func _update_bubbles(delta: float, pr: Rect2) -> void:
 func _lock_arena() -> void:
 	_arena_locked = true
 	boss_checkpoint = true
+	resume = {"level": current_level, "boss": true}
+	save_progress()
 	_add_wall(Rect2(_arena_left - TILE, -VIEW.y, TILE, level_h + VIEW.y * 2))
 	play_music(MUSIC_W2_BOSS if pond else MUSIC_BOSS, true, 2.0)
 	play_sfx("quack" if pond else "boss_intro")
@@ -1741,6 +1800,10 @@ func _start_at_boss() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	_alive_t -= delta
+	if _alive_t <= 0.0 and OS.has_feature("web") and not overlay.is_open():
+		_alive_t = 2.0
+		JavaScriptBridge.eval("window.tigeyAlive && window.tigeyAlive('L%d %d,%d%s')" % [current_level + 1, int(hero.position.x / TILE), int(hero.position.y / TILE), " BOSS" if _arena_locked else ""], true)
 	_toggle_cooldown = maxf(_toggle_cooldown - delta, 0.0)
 	_overlay_close_cooldown = maxf(_overlay_close_cooldown - delta, 0.0)
 	if _build_label_t > 0.0:

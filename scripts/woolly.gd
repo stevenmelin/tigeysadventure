@@ -20,13 +20,13 @@ static func tex(n: String) -> Texture2D:
 
 
 ## Frees the ground and backdrop art of the other worlds when a level starts.
-static func keep_theme(theme: String) -> void:
+static func keep_theme(theme: String, toys: Array) -> void:
 	for n in _cache.keys():
 		for th in ["jungle", "rain", "snow", "pond", "ember", "cloud"]:
 			if th != theme and n.contains("_" + th):
 				_cache.erase(n)
 				break
-		if n.begins_with("ui_map") or n == "ui_logo" or Data.CHARS.has(n):   # toys in play keep their own sheet
+		if n.begins_with("ui_map") or n == "ui_logo" or (Data.CHARS.has(n) and not n in toys):   # toys that play again stay loaded
 			_cache.erase(n)
 
 
@@ -119,7 +119,7 @@ class Puppet:
 		who = w
 		var d: Dictionary = Data.CHARS[w]
 		spr.frame = 0
-		spr.texture = load(DIR + w + ".png")
+		spr.texture = load("res://scripts/woolly.gd").tex(w)
 		spr.hframes = d.cols
 		spr.vframes = d.rows
 		ppu = d.ppu

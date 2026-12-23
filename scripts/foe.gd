@@ -66,7 +66,7 @@ func _physics_process(delta: float) -> void:
 		_sprite.frame = int(_t * 22.0) % 4
 		_sprite.rotation = dir * 0.12
 	else:
-		if main.is_solid_at(position + Vector2(dir * 8.0, -5.0)) or not main.is_solid_at(position + Vector2(dir * 7.0, 2.0)):
+		if main.is_solid_at(position + Vector2(dir * 8.0, -5.0)) or not main.is_solid_at(position + Vector2(dir * 7.0, 2.0)) or main.nears_flag(position, dir):
 			dir = -dir
 		position.x += dir * (PINS_SPEED if kind == "pins" else 11.0) * delta
 		_sprite.frame = int(_t * 8.0) % 4

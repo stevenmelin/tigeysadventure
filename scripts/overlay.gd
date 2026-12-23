@@ -59,6 +59,11 @@ func _title_choose(i: int) -> void:
 		return
 	if i == 1:
 		main.new_game()
+	elif not main.resume.is_empty():      # back to the last checkpoint
+		main.play_sfx("buddy_join")
+		main.resume_run()
+		close()
+		return
 	main.play_sfx("buddy_join")
 	_armed = -1
 	mode = "select"
@@ -95,7 +100,7 @@ func open(m: String) -> void:
 	visible = true
 	get_tree().paused = true
 	if m == "pause":
-		main._music.stream_paused = true
+		main.pause_music(true)
 	queue_redraw()
 
 
@@ -103,7 +108,7 @@ func close() -> void:
 	mode = "none"
 	visible = false
 	get_tree().paused = false
-	main._music.stream_paused = false
+	main.pause_music(false)
 	main.on_overlay_closed()
 
 
@@ -325,14 +330,14 @@ func _menu_pick(i: int, _touch: bool) -> void:
 			_map_idx = _node_for(main.current_level)
 			_armed = -1
 			_msg = ""
-			main._music.stream_paused = false
+			main.pause_music(false)
 			queue_redraw()
 		"BONE SHOP":
 			mode = "shop"
 			_sel = 0
 			_armed = -1
 			_msg = ""
-			main._music.stream_paused = false
+			main.pause_music(false)
 			queue_redraw()
 		"SOUND":
 			main.toggle_sound()
@@ -443,7 +448,7 @@ func _draw_title() -> void:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		var known: bool = main.is_friend(m[0])
 		var cheer := known and fmod(_t() + i * 1.3, 9.1) < 1.6
-		Woolly.draw_toy(self, m[0], "cheer" if cheer else "idle", int(_t() * 13.0) if cheer else f + i * 3, Vector2(m[1], m[2]), m[4], m[3], Color.WHITE if known else SHADE)
+		Woolly.draw_toy(self, "pose_" + m[0], "cheer" if cheer else "idle", int(_t() * 13.0) if cheer else f + i * 3, Vector2(m[1], m[2]), m[4], m[3], Color.WHITE if known else SHADE)
 	var logo := Woolly.tex("ui_logo")
 	var w := 124.0 * (1.0 + 0.012 * sin(_t() * 1.8))
 	var lh := w * logo.get_height() / logo.get_width()
@@ -455,13 +460,13 @@ func _draw_title() -> void:
 		Woolly.panel(self, Rect2(20, 58, 120, 14), F_RED)
 		PixelFont.draw_centered(self, _msg, 80, 62.3, Color.WHITE, 7)
 	if main.build_id != "":
-		PixelFont.draw_text(self, main.build_id, Vector2(3 - main.ui_dx, 137.5), Color(1, 1, 1, 0.7), true, 4)
+		PixelFont.draw_text(self, main.build_id + ("  RESTARTED AT " + main.crash_note if main.crash_note != "" else ""), Vector2(3 - main.ui_dx, 137.5), Color(1, 1, 1, 0.7), true, 4)
 
 
 func _card(r: Rect2, cid: String, on: bool, row_on: bool) -> void:
 	Woolly.panel(self, r.grow(1.0) if on else r, (F_GREEN if row_on else F_BLUE) if on else F_PLUM, GOLD if on else Color(CREAM, 0.45))
 	var known: bool = main.is_friend(cid)
-	Woolly.draw_toy(self, cid, "cheer" if on and known else "idle", int(_t() * (13.0 if on else 9.0)), Vector2(r.get_center().x, r.end.y - 8.0), 0.92, false, Color.WHITE if known else SHADE)
+	Woolly.draw_toy(self, "pose_" + cid, "cheer" if on and known else "idle", int(_t() * (13.0 if on else 9.0)), Vector2(r.get_center().x, r.end.y - 8.0), 0.92, false, Color.WHITE if known else SHADE)
 	PixelFont.draw_centered(self, cid if known else "???", r.get_center().x, r.end.y - 7.6, GOLD if on else CREAM, 6)
 
 

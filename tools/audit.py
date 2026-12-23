@@ -185,6 +185,16 @@ for _a in set(gd_buttons):
         fail(f"action {_a} has no keyboard key or no controller button")
 if 'src=\\"fullscreen.js\\"' not in read("export_presets.cfg") or "tigeyInsets" not in read("web/fullscreen.js") or "tigeyInsets" not in main:
     fail("sideways full screen is not wired (web/fullscreen.js)")
+# memory on phones: iOS restarts the page when it grows too big
+if "fix_web_audio.py build/web/index.js" not in read(".github/workflows/build-web.yml"):
+    fail("CI does not apply tools/fix_web_audio.py (songs are copied on every unpause)")
+for _f in ("main.gd", "overlay.gd", "shots.gd"):
+    if len(re.findall(r"stream_paused = ", read("scripts/" + _f))) > (1 if _f == "main.gd" else 0):
+        fail(f"{_f} sets stream_paused directly: use main.pause_music()")
+if 'src=\\"crash_note.js\\"' not in read("export_presets.cfg") or "tigeyCrash" not in read("web/crash_note.js") or "tigeyAlive" not in main:
+    fail("web/crash_note.js is not wired")
+if '"resume", resume' not in main or "resume_run()" not in read("scripts/overlay.gd"):
+    fail("checkpoints are not saved for CONTINUE")
 if 'aspect="expand"' not in read("project.godot"):
     fail("project.godot must use stretch aspect expand, or black bars come back")
 
