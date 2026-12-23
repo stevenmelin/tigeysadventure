@@ -872,7 +872,7 @@ func _apply_layout() -> void:
 	var face := Vector2(134 + edge_r, 112)
 	var size := 21.0           # button size, game px
 	var gap := 17.5            # distance from the middle of the cross
-	var pills := [Vector2(100, 136), Vector2(60, 136)]      # start, select
+	var pills := [Vector2(102, 135), Vector2(58, 135)]      # start, select
 	if portrait:
 		var top := VIEW.y
 		var hp := float(view_h) - top
@@ -880,12 +880,12 @@ func _apply_layout() -> void:
 		gap = 23.5
 		dpad = Vector2(40, top + hp * 0.40)
 		face = Vector2(120, top + hp * 0.40)
-		pills = [Vector2(107, top + hp * 0.80), Vector2(53, top + hp * 0.80)]
+		pills = [Vector2(112, top + hp * 0.80), Vector2(48, top + hp * 0.80)]
 	var at := [dpad + Vector2(-gap, 0), dpad + Vector2(gap, 0), dpad + Vector2(0, -gap), dpad + Vector2(0, gap),
-		face + Vector2(0, gap), face + Vector2(gap, 0), face + Vector2(-gap, 0), face + Vector2(0, -gap)] + pills
+		face + Vector2(gap, 0), face + Vector2(0, gap), face + Vector2(-gap, 0), face + Vector2(0, -gap)] + pills
 	for i in _buttons.size():
 		var b: TouchScreenButton = _buttons[i]
-		var k := size / px if i < 8 else (46.0 if portrait else 36.0) / 330.0
+		var k := size / px if i < 8 else (58.0 if portrait else 40.0) / 330.0
 		b.scale = Vector2(k, k)
 		b.position = at[i] - b.texture_normal.get_size() * k / 2.0
 		b.modulate = Color.WHITE if portrait else Color(1, 1, 1, 0.68 if i < 8 else 0.85)
@@ -2151,8 +2151,8 @@ func _draw_panel() -> void:
 		PixelFont.draw_centered(_panel, "TURN YOUR PHONE SIDEWAYS FOR FULL SCREEN", 80, top + h * 0.46, dim, 6)
 	elif _has_touch():
 		var c := top + h * 0.40
-		for l in [["JUMP", 120.0, c + 40.0], ["HIT", 147.0, c + 17.0], ["SWAP", 95.0, c + 17.0], ["BUDDY", 120.0, c - 45.0]]:
+		for l in [["HIT", 120.0, c + 40.0], ["JUMP", 146.0, c + 17.0], ["SWAP", 95.0, c + 17.0], ["BUDDY", 120.0, c - 45.0]]:
 			PixelFont.draw_centered(_panel, l[0], l[1], l[2], dim, 6)
 	else:
 		PixelFont.draw_centered(_panel, "Z JUMP  X HIT  C SWAP  V BUDDY", 80, top + h * 0.4, dim, 6)
-	PixelFont.draw_centered(_panel, "TIGEY'S ADVENTURE" + ("  " + build_id if build_id != "" else ""), 80, view_h - 9, dim, 5)
+	PixelFont.draw_centered(_panel, "TIGEY'S ADVENTURE" + ("  " + build_id if build_id != "" else ""), 80, view_h - 17, dim, 5)

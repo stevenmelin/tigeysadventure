@@ -173,8 +173,15 @@ def pad():      # controller face buttons + full D-pad
     for n, c in (("a", "#4fa84a"), ("b", "#d8423a"), ("x", "#3b82c9"), ("y", "#e6a52b")): one(n, c, lambda n=n: letter(n.upper(), .62))
     one("up", "#5a5f78", lambda: ui.L([(0, -.2), (0, .2)], [(-.17, .02), (0, .2), (.17, .02)])); one("down", "#5a5f78", lambda: ui.L([(0, .2), (0, -.2)], [(-.17, -.02), (0, -.2), (.17, -.02)]))
     one("left", "#5a5f78", lambda: ui.L([(.2, 0), (-.2, 0)], [(-.02, .17), (-.2, 0), (-.02, -.17)])); one("right", "#5a5f78", lambda: ui.L([(-.2, 0), (.2, 0)], [(.02, .17), (.2, 0), (.02, -.17)]))
+    pills()
+def pills():    # Select / Start: light fluffy pill, big dark flat lettering that stays sharp when small
+    from PIL import Image, ImageDraw, ImageFont
+    ui.Bag = Plush; ui.fresh((330, 130), 212); level.K = Plush(); CNT[0] = 0; r = [(0, .16), (.10, .27), (.90, .27), (1, .16)]
+    level.K.knit(tube([(-.70, 0, 0), (0, 0, 0), (.70, 0, 0)], r, r, front=(0, -1, 0), nu=40, nv=80), 20, None, solid(lin("#fff0cf")*1.15), n=26000, ln=.035); finish("pill", 0); shoot("/tmp/ui_pill.png")
     for n in ("start", "select"):
-        ui.fresh((330, 130), 212); level.K = Plush(); CNT[0] = 0; level.K.knit(tube([(-.70, 0, 0), (0, 0, 0), (.70, 0, 0)], [(0, .10), (.12, .22), (.88, .22), (1, .10)], [(0, .10), (.12, .22), (.88, .22), (1, .10)], front=(0, -1, 0), nu=40, nv=80), 20, None, solid(lin("#8b63b8")*1.05), n=26000, ln=.045); letter(n.upper(), .30); finish(n, 0); shoot(f"/tmp/ui_{n}.png"); print("DONE", n, flush=True)
+        im = Image.open("/tmp/ui_pill.png").convert("RGBA"); d = ImageDraw.Draw(im); f = ImageFont.truetype(os.path.abspath("../../assets/fredoka-bold.ttf"), 64); t = n.upper(); sp = 5; ws = [d.textlength(c, font=f) for c in t]; x = 165-(sum(ws)+sp*(len(t)-1))/2
+        for c, w in zip(t, ws): d.text((x, 65), c, font=f, fill=(58, 24, 92, 255), anchor="lm"); x += w+sp
+        im.save(f"/tmp/ui_{n}.png"); print("DONE", n, flush=True)
 def under():    # things to crawl under, sheets of 5 tiles: left end, 3 repeating, right end
     w = 2.5*U; Br, Lt = lin("#a5714a")*1.1, lin("#f0cf9a")*1.1
     fresh(); E = tube([(-w+.04, 0, -.60), (0, 0, -.60), (w-.04, 0, -.60)], .60, .56, front=(0, 0, 1), nu=72, nv=120)
@@ -200,4 +207,4 @@ def inch(i):    # Inchy: a flat fuzzy caterpillar, too low to hit standing up
     face((0, -.145), ((-.47, z+.02), (-.36, z+.02)), .032)
     for x in (-.44, -.36): level.K.cord([(x, -.02, z+.11), (x-.03, -.03, z+.20), (x-.07, -.04, z+.25)], .012, lin("#2b2228")); level.K.knit(ell((x-.07, -.04, z+.26), (.032,)*3), 8, None, solid(lin("#f0445a")), n=500, ln=.02)
 if __name__ == "__main__":
-    for a in sys.argv[1:]: {"props": props, "cotton": cotton, "trees": trees, "back": back, "foes": foes, "boxes": boxes, "soft": soft, "pad": pad, "under": under, "inch": lambda: frames("inch", 4, inch), "maps": maps}[a]() if not a in FT else terrain(a)
+    for a in sys.argv[1:]: {"props": props, "cotton": cotton, "trees": trees, "back": back, "foes": foes, "boxes": boxes, "soft": soft, "pad": pad, "pills": pills, "under": under, "inch": lambda: frames("inch", 4, inch), "maps": maps}[a]() if not a in FT else terrain(a)
