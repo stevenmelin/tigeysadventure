@@ -26,6 +26,12 @@ def dozey(p, root, q=1.):
     br = lambda u, w, v: HB*(.92+.16*np.sin(np.asarray(v)*9.))[..., None]*np.ones(3)
     p, Z, off, H, R = biped(p, root, q, dict(body=br), "dz", [(.36, .34, .30), (.62, .45, .39), (.9, .38, .32), (1.12, .30, .25), (1.25, .24, .22)], br, br, .085, 50, clump=1.5, legr=1.12, armr=1.12, spread=.6, rad=.0027)
     k = dict(q=q, clump=1.5, spread=.6, rad=.0027)
+    LG, CF, LC = Bag(), Bag(), Bag(); RG = lin("#e0242c")*1.1     # boxing gloves
+    for g, kk in ((-1, "armL"), (1, "armR")):
+        A_ = arm(g, (g*.30, off(1.08), Z(1.10)), *p[kk], .54); e_ = np.asarray(A_[-1]); d = norm(e_-np.asarray(A_[1])); f_ = norm(np.array([-g*.25, -1, .15])-d*(np.array([-g*.25, -1, .15])@d)); M = np.stack([np.cross(f_, d), -f_, d], 1); at = lambda x, y, z: e_+M@np.array([x, y, z])
+        S = ell(at(0, 0, .075), (.205, .195, .235), M, 48, 30); LG.skin(S, solid(RG)); LG.skin(ell(at(-g*.10, -.165, .02), (.085, .080, .150), M@basis((0, -1, .35))), solid(RG*.92))
+        CF.knit(tube([at(0, 0, -.20), at(0, 0, -.13), at(0, 0, -.06)], .168, .162, front=f_, nu=40, ends=(False, False)), 26, 5, solid(lin("#fff6ea")*1.15)); LC.cord([at(.05*(-1)**k, -.172, -.18+.03*k) for k in range(5)], .012, RG*.8, smooth=False)
+    LG.build("dz_glove", root, material=mat("leather", .34, .15, .10, 50, .5, .35)); CF.build("dz_cuff", root, fuzz=2500, flen=.03); LC.build("dz_lace", root)
     pile(ell(H((0, 0, .04)), (.47, .42, .40), R, 56, 34), 36000, br, root, "dzh", .085, 60, lay=(0, -.2, -.9), **k)
     pile(ell(H((0, -.38, -.07)), (.235, .23, .20), R), 13000, br, root, "dzm", .06, 61, lay=(0, .3, -.8), **k)
     G, B = Bag(), Bag(); pile(ell(H((0, -.605, -.02)), (.105, .062, .092), R), 6000, solid(lin("#121217")), root, "dzn", .010, 62, q=q, spread=.7, rad=.0018)
@@ -53,7 +59,9 @@ def pan(p, root, q=1.):
     pile(ell(H((0, 0, .06)), (.48, .43, .41), R, 56, 34), 36000, hc, root, "pnh", .062, 100, lay=(0, -.1, -.9), **k)
     G, B = Bag(), Bag(); pile(ell(H((0, -.36, -.09)), (.20, .22, .165), R), 9000, solid(lin("#efe6dc")*1.2), root, "pnm", .010, 101, q=q, spread=.6, rad=.0018)
     pile(ell(H((0, -.565, -.035)), (.088, .058, .068), R), 5000, solid(BL), root, "pnn", .008, 102, q=q, spread=.7, rad=.0016)
-    B.cord([H((-.09, -.52, -.185)), H((0, -.56, -.155)), H((.09, -.52, -.185))], .010, BL)
+    mz = lambda x, z: H((x, -.36-.22*math.sqrt(max(0, 1-(x/.20)**2-((z+.09)/.165)**2))-.014, z))
+    B.cord([mz(x, -.182+.062*(abs(x)/.125)**2) for x in np.linspace(-.125, .125, 9)], .0125, BL); B.cord([mz(0, -.10), mz(0, -.14), mz(0, -.18)], .010, BL)      # happy stitched smile
+    for g in (-1, 1): pile(ell(mz(g*.148, -.095), (.030, .012, .022), R), 700, solid(lin("#ff9db4")), root, f"pnk{g}", .008, 110+g, q=q)
     for g in (-1, 1):
         f0 = norm(np.array([g*.50, -1, .05])); f = R@f0; E = basis(f); E = E@np.array([[math.cos(g*.45), 0, math.sin(g*.45)], [0, 1, 0], [-math.sin(g*.45), 0, math.cos(g*.45)]])
         c = H((g*.225, -.335, .075)); pile(ell(c, (.115, .075, .165), E), 9000, bk, root, f"pnp{g}", .030, 103+g, q=q, spread=.6)

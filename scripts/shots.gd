@@ -1,15 +1,12 @@
 extends Node
-## Dev tool: "-- --shots" plays the knitted level with a scripted run and saves screenshots to /tmp/shots.
-## Also "-- --bot" checks that the level can be finished (used by CI).
+## Dev tools (never active in the shipped game):
+## --menus     screenshots of every menu, with a fresh save and with everything unlocked
+## --tour      screenshots along the proven route of a level (tools/levels/paths.json), hearts and gate included
+## --overview  one picture of the whole level
+## --smoke     runs a level for a few seconds (CI fails on any engine error)
+## --replay    replays every jump of the proven route in the real engine (CI)
+const PATHS := "res://tools/levels/paths.json"
 var main: Node
-var shots := false
-var tour := false
-var _t := 0.0
-var _n := 0
-var _stuck_x := 0.0
-var _stuck_t := 0.0
-var _jump_t := 0.0
-var _back := false
 
 
 func _ready() -> void:
@@ -17,11 +14,14 @@ func _ready() -> void:
 	process_physics_priority = -10
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var args := OS.get_cmdline_user_args()
-	tour = "--tour" in args or "--menus" in args or "--smoke" in args
 	if "--tour" in args:
 		_tour()
 	elif "--menus" in args:
 		_menus()
+	elif "--overview" in args:
+		_overview()
+	elif "--replay" in args:
+		_replay()
 	elif "--smoke" in args:
 		Input.action_press("move_right")
 		await get_tree().create_timer(4.0).timeout
@@ -29,50 +29,169 @@ func _ready() -> void:
 		_quit()
 
 
-## "-- --level=N --tour" walks the camera through a level saving pictures; "--menus" does the same for every menu;
-## "--smoke" just runs a level for a few seconds (CI fails on any engine error).
+func _route() -> Array:
+	return JSON.parse_string(FileAccess.get_file_as_string(PATHS))[main.current_level]
+
+
+func _put(p: Vector2) -> void:
+	main.hero.position = p
+	main.hero.velocity = Vector2.ZERO
+	main._follower_pos = p - Vector2(14, 0)
+	main._cam = Vector2.INF
+
+
 func _tour() -> void:
-	var h: Node = main.hero
 	await get_tree().create_timer(0.4).timeout
-	var i := 0
-	for x in range(3, main.level_w - 3, 13):
-		var y := 0
-		while y < main.level_h / 16 and not main._cells.has(Vector2i(x, y)):
-			y += 1
-		if y >= main.level_h / 16:
-			continue
-		h.position = Vector2(x * 16 + 8, y * 16 - 1)
-		h.velocity = Vector2.ZERO
-		main._cam = Vector2.INF
-		await get_tree().create_timer(0.35).timeout
-		await _snap("L%d_%02d" % [main.current_level, i])
-		i += 1
+	var route := _route()
+	var n := 10
+	for i in n:
+		var q: Array = route[int((route.size() - 1) * i / float(n)) + 1]
+		_put(Vector2(q[0], q[1] - 0.5))
+		await get_tree().create_timer(0.4).timeout
+		await _snap("L%02d_%02d" % [main.current_level, i])
+	var k := 0
+	for h in main._heart_nodes.duplicate():
+		if is_instance_valid(h):
+			_put(h.position + Vector2(0, 1))
+			await get_tree().create_timer(0.6).timeout
+			await _snap("L%02d_heart%d" % [main.current_level, k])
+			k += 1
+	if main._gate != Vector2.INF:
+		_put(main._gate + Vector2(28, -1))
+		await get_tree().create_timer(0.5).timeout
+		await _snap("L%02d_x_gate" % main.current_level)
+		_put(main._gate + Vector2(0, -1))
+		await get_tree().create_timer(0.6).timeout
+		await _snap("L%02d_x_exit" % main.current_level)
+	elif main.bonus != "":
+		_put(main._finish_sign_rect.position + Vector2(-30, 15))
+		await get_tree().create_timer(0.5).timeout
+		await _snap("L%02d_x_who" % main.current_level)
+		_put(main._finish_sign_rect.position + Vector2(8, 15))
+		await get_tree().create_timer(2.2).timeout
+		await _snap("L%02d_x_met" % main.current_level)
 	if main.boss:
-		for k in 8:
-			await get_tree().create_timer(0.7).timeout
-			await _snap("L%d_boss%d" % [main.current_level, k])
-		main.boss.hp = 1
-		main.boss._invuln = 0.0
-		main.boss.hit(1, 1)
-		await get_tree().create_timer(1.0).timeout
-		await _snap("L%d_dizzy" % main.current_level)
-		await get_tree().create_timer(3.0).timeout
-		await _snap("L%d_won" % main.current_level)
+		_put(Vector2(main._arena_left + 40.0, main.level_h - 33.0))
+		for b in 4:
+			await get_tree().create_timer(1.0).timeout
+			await _snap("L%02d_y_boss%d" % [main.current_level, b])
 	_quit()
 
 
+func _overview() -> void:
+	main.set_process(false)
+	main._weather_draw.visible = false
+	await get_tree().create_timer(0.3).timeout
+	var v := get_viewport().get_visible_rect().size
+	var z := minf(v.x / (main.level_w * 16.0), v.y / main.level_h)
+	main._camera.zoom = Vector2(z, z)
+	main._camera.position = Vector2(main.level_w * 8.0, main.level_h / 2.0)
+	main._hud.visible = false
+	main._deco.queue_redraw()
+	await get_tree().create_timer(0.3).timeout
+	await _snap("O%02d" % main.current_level)
+	_quit()
+
+
+## The level checker proves the route on paper; this proves the real game agrees, jump by jump.
+func _replay() -> void:
+	main.set_physics_process(false)
+	for b in main.bunnies:
+		b.queue_free()
+	main.bunnies.clear()
+	for r in main.rocks:
+		r.queue_free()
+	for d in [main._fire_walls, main._vine_walls]:
+		for c in d:
+			d[c].queue_free()
+	for c in main.crates:
+		c.queue_free()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var h: CharacterBody2D = main.hero
+	var route := _route()
+	var tried := 0
+	var bad := 0
+	for i in range(1, route.size()):
+		var a: Array = route[i - 1]
+		var b: Array = route[i]
+		var act := int(b[2])
+		var kind := act >> 8 & 3
+		var sw: int = [999, 8, 16, 24, 32][act >> 3 & 7]
+		if (kind == 1 and absf(b[1] - a[1]) < 1.0) or not _firm(a) or not _firm(b):
+			continue      # plain walking, or a ride on a moving cloud
+		tried += 1
+		var ok := false
+		var near := []
+		for nudge in [[0, 0], [-3, 0], [3, 0], [0, -3], [0, 3], [-6, 0], [6, 0], [3, -3], [-3, 3]]:   # a player also adjusts by a few pixels
+			await _jump(h, a, act, kind, nudge[0], sw + nudge[1])
+			ok = (absf(h.position.y - b[1]) < 2.5 and absf(h.position.x - b[0]) < 14.0) or h.position.y < minf(a[1], b[1]) - 8.0   # caught an even higher ledge: fine too
+			if ok:
+				break
+			near.append(h.position.round())
+		if not ok:
+			bad += 1
+			print("  jump %d: from %s wanted %s got %s" % [i, str(a), str(b), str(near)])
+	print("REPLAY %s level %d: %d of %d jumps land" % ["PASS" if bad == 0 else "FAIL", main.current_level, tried - bad, tried])
+	_quit()
+
+
+func _jump(h: CharacterBody2D, a: Array, act: int, kind: int, dx: float, sw: int) -> void:
+	var d1 := (act & 3) - 1
+	var d2 := (act >> 6 & 3) - 1
+	var v0 := (act >> 10 & 3) - 1
+	h.position = Vector2(a[0] + dx + (d1 * 4.0 if kind == 1 else 0.0), a[1])
+	h.velocity = Vector2(v0 * 66.0, -412.0 if kind == 2 else 0.0)
+	h._attack_t = -1.0
+	Input.action_release("jump")
+	h._coyote = 0.0
+	h._jump_buffer = 0.0
+	if kind == 0:
+		Input.action_press("jump")
+		h._coyote = 0.2
+		h._jump_buffer = 0.2
+	h.bot_x = d1
+	for f in range(1, 400):
+		await get_tree().physics_frame
+		if f == sw:
+			h.bot_x = d2
+		if kind == 0 and act >> 2 & 1 and f == 7:
+			Input.action_release("jump")
+		if f > 3 and h.is_on_floor():
+			break
+	h.bot_x = 0
+	Input.action_release("jump")
+
+
+func _firm(p: Array) -> bool:
+	for dx in [-4.5, 0.0, 4.5]:
+		var c := Vector2i(floori((p[0] + dx) / 16.0), floori((p[1] + 0.5) / 16.0))
+		if main._cells.has(c) or main._ledges.has(c) or main._springs.has(c) or main._blocks.has(c):
+			return true
+	return false
+
+
 func _menus() -> void:
-	for m in ["title", "select", "map", "pause", "shop"]:
-		main.overlay.open(m)
-		await get_tree().create_timer(0.5).timeout
-		await _snap("menu_" + m)
-		if m == "map":
-			main.overlay._map_idx = 1
-			await get_tree().create_timer(0.25).timeout
-			await _snap("menu_map_walk")
-			main.overlay._map_idx = 6
-			await get_tree().create_timer(0.5).timeout
-			await _snap("menu_map2")
+	for all_ in [false, true]:        # fresh save, then everything found
+		main.friends = {}
+		main.secrets = {}
+		main.hearts = {0: 1}
+		if all_:
+			for w in ["tangle", "dozey", "dino", "pan", "froggy"]:
+				main.friends[w] = true
+			for l in [7, 8, 9, 10, 11]:
+				main.secrets[l] = true
+			main.hearts = {0: 7, 1: 7, 2: 7, 3: 7, 4: 3, 5: 7}
+			for l in 7:
+				main.cleared_levels[l] = true
+		for m in ["title", "select", "map", "pause", "shop"]:
+			main.overlay.open(m)
+			await get_tree().create_timer(0.6).timeout
+			await _snap("menu%d_%s" % [int(all_), m])
+			if m == "map" and all_:
+				main.overlay._map_idx = 11
+				await get_tree().create_timer(0.6).timeout
+				await _snap("menu1_map2")
 	_quit()
 
 
@@ -81,67 +200,6 @@ func _quit() -> void:
 	main._music.stop()
 	await get_tree().create_timer(0.3).timeout
 	get_tree().quit(0)
-
-
-func _physics_process(delta: float) -> void:
-	if tour:
-		return
-	_t += delta
-	var h: Node = main.hero
-	if main.is_won():
-		if shots:
-			_snap("win")
-		if _jump_t > -50.0:
-			_jump_t = -100.0
-			print("WOOLLY BOT PASS: finished in %.1f s, %d bones" % [_t, main.bones])
-			for a in ["move_right", "jump", "attack"]:
-				Input.action_release(a)
-			await get_tree().create_timer(1.2).timeout
-			main.stop_music(0.0)
-			main._music.stop()
-			await get_tree().create_timer(0.3).timeout
-			get_tree().quit(0)
-		return
-	if _t > 90.0:
-		push_error("WOOLLY BOT FAIL: stuck at x=%.0f y=%.0f" % [h.position.x / 16.0, h.position.y / 16.0])
-		get_tree().quit(1)
-		return
-	# the last climb goes up the hanging ledges: if we ran underneath them, walk back first
-	if h.position.x > 82.6 * 16.0 and h.position.y > 10.5 * 16.0 and h.is_on_floor():
-		_back = true
-	if h.position.x < 77.6 * 16.0:
-		_back = false
-	if _back:
-		Input.action_release("move_right")
-		Input.action_press("move_left")
-	else:
-		Input.action_release("move_left")
-		Input.action_press("move_right")
-	_jump_t -= delta
-	var ahead: Vector2 = h.position + Vector2(13, -4)
-	var gap: bool = not main.is_solid_at(h.position + Vector2(9, 8)) and not main.is_solid_at(h.position + Vector2(9, 24))
-	var wall: bool = main.is_solid_at(ahead)
-	var hop: bool = not _back and h.position.x > 78.0 * 16.0 and h.position.x < 78.7 * 16.0
-	if h.is_on_floor() and _jump_t <= 0.0 and (gap or hop or (wall and not _back)):
-		Input.action_press("jump")
-		_jump_t = 0.5
-	elif _jump_t < 0.08:
-		Input.action_release("jump")
-	if absf(h.position.x - _stuck_x) > 6.0:
-		_stuck_x = h.position.x
-		_stuck_t = 0.0
-	_stuck_t += delta
-	if int(_t * 60.0) % 50 == 0:
-		Input.action_press("attack")
-	else:
-		Input.action_release("attack")
-	if _stuck_t > 2.0 and int(_stuck_t * 60.0) % 100 == 0:
-		Input.action_press("swap")
-	else:
-		Input.action_release("swap")
-	if shots and int(_t * 60.0) % 45 == 0:
-		_snap("%03d" % _n)
-		_n += 1
 
 
 func _snap(n: String) -> void:

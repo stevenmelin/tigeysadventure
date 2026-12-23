@@ -66,6 +66,7 @@ var main: Node
 var party: Array = ["tigey", "ellie"]
 var facing := 1
 var puppet: RefCounted = null   # knitted level: plays the pre-rendered 3D toy
+var bot_x = null       # replay test drives the hero with this
 var pushing := false   # set by main while shoving a boulder: strain pose + sweat
 var dead := false
 var controls_locked := false
@@ -187,6 +188,15 @@ func punch_rect() -> Rect2:
 	return Rect2(position + Vector2(x, -15), Vector2(16, 11))
 
 
+func bounce(v: float) -> void:
+	velocity.y = v
+	_jump_held = false
+	_jump_buffer = 0.0
+	_coyote = 0.0
+	if puppet:
+		puppet.kick(5.0)
+
+
 func _refresh_texture() -> void:
 	if puppet:
 		puppet.set_who(leader())
@@ -196,7 +206,7 @@ func _refresh_texture() -> void:
 
 func _physics_process(delta: float) -> void:
 	var can_act := not controls_locked and _hurt_t <= 0.0 and not dead
-	var input_x := Input.get_axis("move_left", "move_right") if can_act else 0.0
+	var input_x := (Input.get_axis("move_left", "move_right") if bot_x == null else float(bot_x)) if can_act else 0.0
 
 	_coyote = COYOTE if is_on_floor() else _coyote - delta
 	if can_act and Input.is_action_just_pressed("jump"):

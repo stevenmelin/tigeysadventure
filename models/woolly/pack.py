@@ -1,6 +1,6 @@
 """Packs the renders in /tmp into assets/woolly/ and writes scripts/woolly_data.gd (frame tables)."""
 import glob, os, sys, json, numpy as np, cv2
-sys.path.insert(0, os.path.dirname(__file__)); import woolly_layout as L
+
 OUT = os.path.join(os.path.dirname(__file__), "../../assets/woolly"); os.makedirs(OUT, exist_ok=True); U = 1.37; PXU = 135; CZ = 1.12; COS = np.cos(np.radians(9)); S = .72
 rd = lambda p: cv2.imread(p, -1)
 def bleed(im):  # spread colour under transparent pixels so linear filtering has no dark fringe
@@ -8,30 +8,8 @@ def bleed(im):  # spread colour under transparent pixels so linear filtering has
 def res(im, w, h):
     f = im.astype(np.float32); f[..., :3] *= f[..., 3:]/255; f = cv2.resize(f, (w, h), interpolation=cv2.INTER_AREA); f[..., :3] /= np.maximum(f[..., 3:]/255, 1e-3); return np.clip(f, 0, 255).astype(np.uint8)
 def save(n, im): cv2.imwrite(f"{OUT}/{n}.png", bleed(im))
-if "--draft" in sys.argv:   # wiring test before every frame is rendered: borrow Froggy's frames
-    import shutil
-    N = dict(idle=8, run=12, jump=7, punch=2, push=2, hurt=1, cheer=8); rf = lambda p: glob.glob(p)
-    def borrow(dst, src):
-        if not os.path.exists(dst): shutil.copy(src, dst.replace("/tmp/sp/", "/tmp/spd/"))
-    shutil.rmtree("/tmp/spd", ignore_errors=True); shutil.copytree("/tmp/sp", "/tmp/spd")
-    fs = sorted(glob.glob("/tmp/sp/froggy_run_*")); big = lambda p, d, z: cv2.imwrite(d, cv2.resize(cv2.imread(p, -1), (z, z)))
-    for w in ("tangle", "dozey", "pan", "dino"):
-        for k, n in N.items():
-            for i in range(n): borrow(f"/tmp/sp/{w}_{k}_{i:02d}.png", fs[i])
-        for d in ("front", "side", "back"):
-            for i in range(4): big(fs[i], f"/tmp/spd/map_{w}_{d}_{i}.png", 240); big(fs[i], f"/tmp/spd/map_tigey_{d}_{i}.png", 240)
-    for w, ks in (("bunny", dict(hop=5, hit=1)), ("jessica", dict(sad=4, happy=8))):
-        for k, n in ks.items():
-            for i in range(n): borrow(f"/tmp/sp/{w}_{k}_{i:02d}.png", fs[i])
-    for w in ("teddy", "quackers"):
-        for k, n in dict(idle=4, walk=8, crouch=1, up=1, down=1, land=1, hurt=1, dizzy=4).items():
-            for i in range(n): big(fs[i], f"/tmp/spd/{w}_{k}_{i:02d}.png", 800)
-if "--draft" in sys.argv:
-    for t in ("pond", "ember"):
-        for p in ("mid", "cap", "one", "ledge"):
-            if not os.path.exists(f"/tmp/kit_{t}_{p}.png"): shutil.copy(f"/tmp/kit_snow_{p}.png", f"/tmp/kit_{t}_{p}.png")
-    for m in ("map1", "map2"):
-        if not os.path.exists(f"/tmp/ui_{m}.png"): shutil.copy("/tmp/ui_logo.png", f"/tmp/ui_{m}.png")
+if "--draft" in sys.argv:   # test packing while frames are still rendering: fill the gaps with the previous ones
+    import shutil; shutil.rmtree("/tmp/spd", ignore_errors=True); shutil.copytree("/tmp/old/sp", "/tmp/spd"); shutil.copytree("/tmp/sp", "/tmp/spd", dirs_exist_ok=True)
 SP = "/tmp/spd" if "--draft" in sys.argv else "/tmp/sp"
 data = {}; HERO = ["idle", "run", "jump", "punch", "push", "hurt", "cheer"]; BOSS = ["idle", "walk", "crouch", "up", "down", "land", "hurt", "dizzy"]; MAP = ["front", "side", "back"]
 CAST = [(w, HERO, 135, 480, 1.12, 1.) for w in ("tigey", "froggy", "ellie", "tangle", "dozey", "pan", "dino")]+[("pinky", ["hop", "hit"], 135, 480, 1.12, 1.), ("bunny", ["hop", "hit"], 135, 480, 1.12, 1.), ("jessica", ["sad", "happy"], 135, 480, 1.12, 1.), ("teddy", BOSS, 235, 800, 1.15, 1.85), ("quackers", BOSS, 235, 800, 1.15, 1.85)]+[("map_"+w, MAP, 68, 240, 1.12, .92) for w in ("tigey", "tangle", "dozey", "dino")]
@@ -44,8 +22,25 @@ def packed(who, order, pxu, sz, cz, big):
     save(who, sh); data[who] = dict(cols=cols, rows=rows, w=w, h=h, foot=round((c+cz*COS*pxu-y0)*sc, 2), ppu=round(16/U*big/(pxu*sc), 5), anims=an); print(who, sh.shape, len(fr), flush=True)
 for c_ in CAST: packed(*c_)
 sh = np.hstack([rd(f"/tmp/sp/bone_{i:02d}.png") for i in range(12)]); save("bone", res(sh, 1152, 96)); save("poms", res(np.hstack([rd(f"/tmp/sp/pom_{j}.png") for j in range(3)]), 180, 60))
-for f in glob.glob("/tmp/pr_*.png"): save(os.path.basename(f)[3:-4], rd(f))
-for f in glob.glob("/tmp/kit_*.png"): save(os.path.basename(f)[:-4], rd(f))
+def whiten(im, g=.45, lim=.14):   # white fur renders gray: lift only the near-neutral pixels
+    c = im[..., :3].astype(np.float32)/255; m = c.max(2, keepdims=True); ne = np.clip((lim-(m-c.min(2, keepdims=True)))/lim*3, 0, 1); k = np.where(m > .22, np.clip(m, 1e-3, 1)**g/np.maximum(m, 1e-3), 1.); im[..., :3] = np.clip(c*(1+(k-1)*ne)*255, 0, 255).astype(np.uint8); return im
+for f in glob.glob("/tmp/pr_*.png"):
+    im = rd(f); n = os.path.basename(f)[3:-4]
+    if n.startswith("cloud"): c = im[..., :3].astype(np.float32)/255; g_ = c.max(2, keepdims=True); k = np.where(np.abs(c-c.mean(2, keepdims=True)).max(2, keepdims=True) < .12, np.clip(g_, 1e-3, 1)**.42/np.maximum(g_, 1e-3), 1.); im[..., :3] = np.clip(c*np.where(g_ > .25, k, 1)*255, 0, 255).astype(np.uint8)      # bright white cotton
+    if n == "tree_snow": im = whiten(im, .40, .22)
+    if "yarnshot" not in f: save(n, im)
+for f in glob.glob(f"{OUT}/kit_*")+glob.glob(f"{OUT}/yarnshot*"): os.remove(f)
+def fade(im, edge, px): r = np.linspace(1, 0, px)[None, :, None] if edge == "right" else np.linspace(0, 1, px)[:, None, None]; f = im.astype(np.float32); (f[:, -px:, 3:] if edge == "right" else f[:px, :, 3:])[...] *= r; return f.astype(np.uint8)
+if "--draft" in sys.argv:
+    for t in ("rain", "snow", "pond", "ember", "cloud"):
+        for k in ("fill", "top", "cap", "side", "bottom", "ledge"): cv2.imwrite(f"{OUT}/fl_{t}_{k}.png", rd(f"/tmp/fl_jungle_{k}.png")); cv2.imwrite(f"{OUT}/fl_{t}_sider.png", rd("/tmp/fl_jungle_side.png")[:, ::-1])
+for f in glob.glob("/tmp/fl_*.png"):
+    n = os.path.basename(f)[:-4]; im = rd(f)
+    if ("snow" in n and not n.endswith(("fill", "side", "bottom"))) or "cloud" in n: im = whiten(im, .42, .30)
+    if n.endswith("_fill"): a = im[..., 3:].astype(np.float32)/255; cv2.imwrite(f"{OUT}/{n}.png", (im[..., :3]*a+im[..., :3][a[..., 0] > .9].mean(0)*(1-a)).astype(np.uint8)); continue
+    if n.endswith("_side"): im = fade(im, "right", 34); save(n, im); save(n+"r", im[:, ::-1].copy()); continue
+    save(n, fade(im, "top", 24) if n.endswith("_bottom") else im)
+for k in ("bee", "pins"): save(k, res(np.hstack([rd(f"/tmp/sp/{k}_{i:02d}.png") for i in range(4)]), 800, 200))
 for n in ("left", "right", "jump", "attack", "swap", "pause", "sound", "mute", "shield", "map1", "map2"): save("ui_"+n, rd(f"/tmp/ui_{n}.png"))
 lg = rd("/tmp/ui_logo.png"); ys, xs = np.where(lg[..., 3] > 6); c = max(770-xs.min(), xs.max()-770); save("ui_logo", lg[ys.min():ys.max()+1, 770-c:770+c].copy())
 g = np.random.default_rng(1); fe = sum(np.abs(np.fft.ifft2(np.fft.fft2(g.normal(0, 1, (512, 512)))*np.exp(-(np.fft.fftfreq(512)[None]*a)**2-(np.fft.fftfreq(512)[:, None]*b)**2)).real)*k for a, b, k in ((18, 3, 1.), (3, 18, 1.), (30, 30, 4.)))   # tileable matted-wool texture
@@ -58,18 +53,10 @@ def tint(src, name, f):   # recolour a backdrop for another world
 for l in ("sky", "far", "mid"):
     k = dict(sky=0, far=1, mid=2)[l]
     tint(l, l+"_rain", lambda h, s_, v: ((h+(22 if k else 6)) % 180, s_*(.62 if k else .55), v*(.80 if k else .78)))
-    tint(l, l+"_snow", lambda h, s_, v: (h*0+108, s_*(.22 if k else .45), np.minimum(v*1.15+(70 if k else 10), 250)))
+    tint(l, l+"_snow", lambda h, s_, v: (h*0+110, (s_*0+(26 if k == 2 else 34)) if k else s_*.45, np.minimum(255*(v/255)**(.42 if k else .9), 252)))
     tint(l, l+"_pond", lambda h, s_, v: ((h+(-8 if k == 2 else 14 if k else 0)) % 180, s_*.85, v*1.08))
+    tint(l, l+"_cloud", lambda h, s_, v: ((np.where(h < 100, 168, 130) if k == 2 else h*0+(150 if k else 100)), (s_*0+(58 if k == 2 else 44)) if k else s_*.38, np.minimum(255*(v/255)**(.42 if k else .85), 253)))
     tint(l, l+"_ember", lambda h, s_, v: (np.where(h > 80, 12, 8+h*.12) if k else h*0+14, s_*(.95 if k else .75), v*(.82 if k else 1.)))
-if "--props" in sys.argv: sys.exit()
 for f in glob.glob(f"{OUT}/world_*"): os.remove(f)
-tiles, C = [], 896
-for x0 in range(0, L.W, 32):
-    im = rd(f"/tmp/world_{x0:03d}.png")
-    for cy in range(0, im.shape[0], C):
-        for cx in range(0, im.shape[1], C):
-            t = im[cy:cy+C, cx:cx+C]; ys, xs = np.where(t[..., 3] > 3)
-            if len(ys) == 0: continue
-            a, b, c, d = ys.min(), ys.max()+1, xs.min(), xs.max()+1; n = f"world_{len(tiles):02d}"; save(n, t[a:b, c:d].copy()); tiles.append([n, round((x0*112+cx+c)/7, 4), round((cy+a)/7, 4), round((d-c)/7, 4), round((b-a)/7, 4)])
-gd = "extends RefCounted\n"+("## DRAFT\n" if "--draft" in sys.argv else "")+"## GENERATED by models/woolly/pack.py - do not edit by hand.\n\nconst PX_PER_UNIT := %.4f   # game px per render px for the heroes (each toy also has its own ppu)\nconst CHARS := %s\nconst WORLD := %s\nconst LEVEL := [\n%s\n]\n" % (16/U/(PXU*S), json.dumps(data, indent="\t"), json.dumps(tiles), "\n".join('\t"%s",' % r for r in L.ROWS))
-open(os.path.join(os.path.dirname(__file__), "../../scripts/woolly_data.gd"), "w").write(gd); print("tiles", len(tiles))
+gd = "extends RefCounted\n"+("## DRAFT\n" if "--draft" in sys.argv else "")+"## GENERATED by models/woolly/pack.py - do not edit by hand.\n\nconst PX_PER_UNIT := %.4f   # game px per render px for the heroes (each toy also has its own ppu)\nconst CHARS := %s\n" % (16/U/(PXU*S), json.dumps(data, indent="\t"))
+open(os.path.join(os.path.dirname(__file__), "../../scripts/woolly_data.gd"), "w").write(gd)

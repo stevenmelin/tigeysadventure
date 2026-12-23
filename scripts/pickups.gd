@@ -29,13 +29,17 @@ var bones := 0             # rock: bones hidden inside
 
 var _t := 0.0
 var _landed := false
+var leaf := false
 var floating := false      # knitted level: bone hanging in the air
 var _sprite: Sprite2D
 
 
 func _ready() -> void:
 	_sprite = Sprite2D.new()
+	leaf = (kind == "water" or kind == "zap") and main.hero != null and main.hero.leader() == "pan"
 	match kind:
+		"heart":
+			z_index = 4
 		"bone":
 			_sprite.texture = BONE_TEX
 			_sprite.position = Vector2(0, -5)
@@ -75,9 +79,19 @@ func _ready() -> void:
 		elif kind == "crate" or kind == "rock":
 			Woolly.prop(_sprite, kind)
 		elif kind == "barrel" or kind == "water" or kind == "zap":
-			Woolly.prop(_sprite, "yarnshot" if kind == "water" and main.hero.leader() == "pan" else kind)
+			Woolly.prop(_sprite, "leafshot" if leaf else kind)
 			if kind == "zap":
 				_sprite.scale *= 1.15
+			if leaf:      # Pan throws real leaves; the Zap upgrade makes them golden
+				_sprite.rotation = -0.3
+				if kind == "zap":
+					_sprite.modulate = Color(1.7, 1.35, 0.4)
+		elif kind == "heart":
+			Woolly.prop(_sprite, "heart")
+			_landed = true
+			_t = position.x * 0.05
+			if main.hearts.get(main.current_level, 0) & (1 << main._heart_nodes.size()):
+				_sprite.modulate = Color(1, 1, 1, 0.38)      # already found
 
 
 func body_rect() -> Rect2:
@@ -96,6 +110,13 @@ func _physics_process(delta: float) -> void:
 	match kind:
 		"bone":
 			_bone(delta)
+		"heart":
+			_sprite.position.y = -8.0 + sin(_t * 3.0) * 1.6
+			_sprite.rotation = sin(_t * 2.0) * 0.14
+			if main.hero.body_rect().intersects(body_rect().grow(1.0)):
+				main.on_heart_collected(self)
+				set_physics_process(false)
+				queue_free()
 		"water", "zap":
 			_water(delta)
 		"crate", "barrel", "rock":
@@ -125,7 +146,10 @@ func _bone(delta: float) -> void:
 func _water(delta: float) -> void:
 	var zap := kind == "zap"
 	position.x += dir * (ZAP_SPEED if zap else WATER_SPEED) * delta
-	if zap:
+	if leaf:
+		_sprite.rotation += dir * 15.0 * delta
+		position.y += sin(_t * 18.0) * 30.0 * delta
+	elif zap:
 		if main.woolly:
 			_sprite.rotation += dir * 18.0 * delta
 		else:
@@ -133,7 +157,7 @@ func _water(delta: float) -> void:
 	else:
 		position.y += 25.0 * _t * delta
 	if main.resolve_water(body_rect(), dir, 2 if zap else 1) or main.is_solid_at(position) or _t > (ZAP_LIFE if zap else WATER_LIFE):
-		main.spawn_fx("zap" if zap else "splash", position)
+		main.spawn_fx("poof" if leaf else ("zap" if zap else "splash"), position)
 		queue_free()
 
 
@@ -194,7 +218,7 @@ func _crate(delta: float) -> void:
 					velocity = Vector2(d * BARREL_ROLL_SPEED, 0.0)
 				else:
 					_smash()
-			elif position.y > 240.0:
+			elif position.y > main.level_h + 40.0:
 				_smash()
 		"rolling":
 			var d := 1 if velocity.x >= 0.0 else -1

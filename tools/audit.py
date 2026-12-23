@@ -223,7 +223,7 @@ for a in gd_buttons:
         fail(f"touch button action '{a}' is not registered in main.gd INPUT_KEYS")
 
 GODOT_NODE_BUILTINS = {"get_children", "get_child", "get_tree", "add_child", "remove_child", "queue_free",
-                       "get_viewport", "position", "global_position", "get", "set", "has_method", "is_inside_tree"}
+                       "get_viewport", "position", "global_position", "get", "set", "has_method", "is_inside_tree", "set_process", "set_physics_process"}
 main_funcs = set(re.findall(r"^func (\w+)\(", main, re.M))
 main_props = set(re.findall(r"^(?:static var|var|const) (\w+)", main, re.M))
 for rel in gd_files():
@@ -268,7 +268,7 @@ for _rel in gd_files():
 import os as _os
 _wd = read("scripts/woolly_data.gd")
 _root = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..")
-for _n in set(_re.findall(r'\["(world_\d+)"', _wd)) | set(_re.findall(r'^\t"(\w+)": \{', _wd, _re.M)) | {"bone", "poms", "felt", "block", "crate", "rock", "boulder", "stone", "barrel", "cage", "sign", "spikes", "fire", "fire_top", "vines", "leaves", "yarnball", "yarnshot", "water", "zap", "bubble", "flower0", "flower1", "flower2", "ui_logo", "ui_map1", "ui_map2", "ui_pause", "ui_sound", "ui_mute", "ui_shield", "ui_left", "ui_right", "ui_jump", "ui_attack", "ui_swap"} | {f"kit_{t}_{p}" for t in ("jungle", "rain", "snow", "pond", "ember") for p in ("mid", "cap", "one", "ledge")} | {f"tree_{t}" for t in ("jungle", "rain", "snow", "pond", "ember")} | {l + t for l in ("sky", "far", "mid") for t in ("", "_rain", "_snow", "_pond", "_ember")}:
+for _n in set(_re.findall(r'\["(world_\d+)"', _wd)) | set(_re.findall(r'^\t"(\w+)": \{', _wd, _re.M)) | {"bone", "poms", "felt", "block", "crate", "rock", "boulder", "stone", "barrel", "cage", "sign", "spikes", "fire", "fire_top", "vines", "leaves", "yarnball", "leafshot", "heart", "pillow", "cloudplat", "cloud0", "cloud1", "cloud2", "arch", "flag", "patch0", "patch1", "patch2", "sbutton", "bee", "pins", "water", "zap", "bubble", "flower0", "flower1", "flower2", "ui_logo", "ui_map1", "ui_map2", "ui_pause", "ui_sound", "ui_mute", "ui_shield", "ui_left", "ui_right", "ui_jump", "ui_attack", "ui_swap"} | {f"fl_{t}_{p}" for t in ("jungle", "rain", "snow", "pond", "ember", "cloud") for p in ("fill", "top", "cap", "side", "sider", "bottom", "ledge")} | {f"tree_{t}" for t in ("jungle", "rain", "snow", "pond", "ember", "cloud")} | {l + t for l in ("sky", "far", "mid") for t in ("", "_rain", "_snow", "_pond", "_ember", "_cloud")}:
     if not _os.path.exists(_os.path.join(_root, "assets/woolly", _n + ".png")):
         fail(f"assets/woolly/{_n}.png is missing")
 for _w in ("tigey", "tangle", "dozey", "dino", "ellie", "pan", "froggy", "pinky", "bunny", "jessica", "teddy", "quackers", "map_tigey", "map_tangle", "map_dozey", "map_dino"):

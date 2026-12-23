@@ -33,6 +33,12 @@ const MAP_NODES := [
 	{"idx": 4, "code": "1-5", "name": "BIG TEDDY LAIR", "pos": Vector2(138, 40), "boss": true},
 	{"idx": 5, "code": "2-1", "name": "LILY POND", "pos": Vector2(36, 80), "boss": false},
 	{"idx": 6, "code": "2-2", "name": "QUACKERS SWAMP", "pos": Vector2(118, 50), "boss": true},
+	# secret levels: only on the map once their heart gate has been used
+	{"idx": 7, "code": "1-A", "name": "COTTON CLOUD HOP", "pos": Vector2(38, 104), "boss": false, "from": 0},
+	{"idx": 8, "code": "1-B", "name": "PILLOW FORT", "pos": Vector2(76, 36), "boss": false, "from": 1},
+	{"idx": 9, "code": "1-C", "name": "LEAFY DROP", "pos": Vector2(104, 100), "boss": false, "from": 2},
+	{"idx": 10, "code": "1-D", "name": "BUTTON CAVERN", "pos": Vector2(142, 78), "boss": false, "from": 3},
+	{"idx": 11, "code": "2-A", "name": "MOONLIT LILIES", "pos": Vector2(72, 104), "boss": false, "from": 5},
 ]
 
 var main: Node
@@ -40,17 +46,13 @@ var mode := "none"     # none / title / select / map / pause / shop
 var _sel := 0
 var _armed := -1
 ## Start Screen: CONTINUE keeps cleared levels / bones / upgrades; NEW GAME wipes them (press twice if a save exists).
-const TITLE_BTNS := [Rect2(14, 112, 64, 14), Rect2(82, 112, 64, 14), Rect2(33, 129, 94, 12)]   # Continue, New Game, bonus level
+const TITLE_BTNS := [Rect2(14, 118, 64, 16), Rect2(82, 118, 64, 16)]   # Continue, New Game
 const HUDDLE := [["dozey", 20, 108, false, 1.45], ["pan", 60, 107, false, 1.42], ["froggy", 100, 107, true, 1.42], ["dino", 141, 108, true, 1.45],
 	["tangle", 40, 109.5, false, 1.50], ["tigey", 80, 110, false, 1.62], ["ellie", 121, 109.5, true, 1.50]]
 
 
 func _title_choose(i: int) -> void:
-	if i == 2:
-		main.play_sfx("world_enter")
-		main.start_level(main.WOOLLY_LEVEL)
-		return
-	if i == 1 and main.cleared_levels.size() > 0 and _armed != 1:
+	if i == 1 and (main.cleared_levels.size() > 0 or main.hearts.size() > 0) and _armed != 1:
 		_armed = 1
 		_flash("PRESS AGAIN: ERASE SAVE?")
 		queue_redraw()
@@ -89,7 +91,7 @@ func open(m: String) -> void:
 		_long_idx = maxi(HeroScript.LONG_RANGE.find(main.selected_long), 0)
 		_select_row = 0
 	elif m == "map":
-		_map_idx = mini(main.current_level, MAP_NODES.size() - 1)
+		_map_idx = _node_for(main.current_level)
 	visible = true
 	get_tree().paused = true
 	if m == "pause":
@@ -112,15 +114,34 @@ func is_open() -> bool:
 func _confirm_select() -> void:
 	var s: String = HeroScript.SHORT_RANGE[_short_idx]
 	var l: String = HeroScript.LONG_RANGE[_long_idx]
+	if not main.is_friend(s) or not main.is_friend(l):
+		_flash("FIND THIS FRIEND FIRST!")
+		main.play_sfx("clink")
+		return
 	main.apply_character_selection(s, l)
 	mode = "map"
-	_map_idx = mini(main.current_level, MAP_NODES.size() - 1)
+	_map_idx = _node_for(main.current_level)
 	_opened_t = 0.2
 	queue_redraw()
 
 
+func _node_for(level: int) -> int:
+	return level if level < MAP_NODES.size() and _on_map(level) else 0
+
+
+func _on_map(i: int) -> bool:
+	return i < main.MAIN_COUNT or main.is_level_unlocked(i)
+
+
+func _step_map(d: int) -> void:
+	_map_idx = posmod(_map_idx + d, MAP_NODES.size())
+	while not _on_map(_map_idx):
+		_map_idx = posmod(_map_idx + d, MAP_NODES.size())
+
+
 func _enter_map_level(idx: int) -> void:
 	if not main.is_level_unlocked(idx):
+		main.play_sfx("clink")
 		_flash("BEAT THE LAST LEVEL FIRST")
 		return
 	main.start_level(idx)
@@ -144,7 +165,7 @@ func _process(delta: float) -> void:
 		return
 	if mode == "title":
 		if Input.is_action_just_pressed("move_left") or Input.is_action_just_pressed("move_right"):
-			_sel = posmod(_sel + (1 if Input.is_action_just_pressed("move_right") else -1), 3)
+			_sel = posmod(_sel + (1 if Input.is_action_just_pressed("move_right") else -1), 2)
 			_armed = -1
 			main.play_sfx("swap")
 			queue_redraw()
@@ -178,10 +199,10 @@ func _process(delta: float) -> void:
 		return
 	if mode == "map":
 		if Input.is_action_just_pressed("move_right"):
-			_map_idx = (_map_idx + 1) % MAP_NODES.size()
+			_step_map(1)
 			queue_redraw()
 		elif Input.is_action_just_pressed("move_left"):
-			_map_idx = (_map_idx + MAP_NODES.size() - 1) % MAP_NODES.size()
+			_step_map(-1)
 			queue_redraw()
 		elif Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("attack"):
 			_enter_map_level(_map_idx)
@@ -219,7 +240,7 @@ func _input(event: InputEvent) -> void:
 	at.x -= main.ui_dx
 	get_viewport().set_input_as_handled()
 	if mode == "title":
-		for i in 3:
+		for i in 2:
 			if TITLE_BTNS[i].has_point(at):
 				_sel = i
 				_title_choose(i)
@@ -247,7 +268,7 @@ func _input(event: InputEvent) -> void:
 			queue_redraw()
 			return
 		for n in MAP_NODES:
-			if n.code.substr(0, 1) != MAP_NODES[_map_idx].code.substr(0, 1):
+			if n.code.substr(0, 1) != MAP_NODES[_map_idx].code.substr(0, 1) or not _on_map(n.idx):
 				continue
 			if Rect2(n.pos - Vector2(14, 14), Vector2(28, 28)).has_point(at):
 				if _map_idx == n.idx:
@@ -286,7 +307,7 @@ func _menu_pick(i: int, _touch: bool) -> void:
 			close()
 		"WORLD MAP":
 			mode = "map"
-			_map_idx = mini(main.current_level, MAP_NODES.size() - 1)
+			_map_idx = _node_for(main.current_level)
 			_armed = -1
 			_msg = ""
 			main._music.stream_paused = false
@@ -336,6 +357,7 @@ func _buy(i: int) -> void:
 	queue_redraw()
 
 
+const SHADE := Color(0.02, 0.01, 0.05)      # friends you have not met yet
 const CREAM := Color(1.0, 0.96, 0.86)
 const GOLD := Color(1.0, 0.86, 0.36)
 const DIM := Color(0.80, 0.74, 0.86)
@@ -366,10 +388,18 @@ func _scene(ground_y: float) -> void:
 		var off := fmod(_t() * l[1], w)
 		for i in 3:
 			draw_texture_rect(t, Rect2(x0 - off + i * w, -14, w + 0.1, w * t.get_height() / t.get_width()), false)
-	var k := Woolly.tex("kit_jungle_mid")
+		if l[0] == "sky":      # cotton clouds
+			for i in 7:
+				var ct := Woolly.tex("cloud%d" % (i % 3))
+				var cs: Vector2 = ct.get_size() * Woolly.PX * [0.9, 0.6, 0.75][i % 3]
+				draw_texture_rect(ct, Rect2(Vector2(x0 - 50.0 + fposmod(i * 67.0 + _t() * (2.0 + i % 3), wd + 100.0), 14.0 + fposmod(i * 41.0, 62.0)) - cs / 2.0, cs), false)
+	var fill := Woolly.tex("fl_jungle_fill")
+	var top := Woolly.tex("fl_jungle_top")
+	var gh: float = main.VIEW.y - ground_y      # stop at the edge of the phone's button panel
 	for i in ceili(wd / 256.0) + 1:
-		var gh: float = main.VIEW.y - ground_y + 8.0      # stop at the edge of the phone's button panel
-		draw_texture_rect_region(k, Rect2(x0 + i * 256.0, ground_y - 8, 256.05, gh), Rect2(0, 56, 1792, gh * 7.0))
+		draw_texture_rect_region(fill, Rect2(x0 + i * 256.0, ground_y, 256.05, gh), Rect2(0, 0, 1792, gh * 7.0))
+	for i in ceili(wd / 256.0) + 1:
+		draw_texture_rect(top, Rect2(x0 + i * 256.0, ground_y - 9.6, 256.05, 25.6), false)
 
 
 func _draw() -> void:
@@ -396,15 +426,16 @@ func _draw_title() -> void:
 		draw_set_transform(Vector2(m[1], m[2] - 0.5), 0.0, Vector2(1.0, 0.3))
 		draw_circle(Vector2.ZERO, 7.5 * m[4], Color(0.05, 0.02, 0.12, 0.25))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		var cheer := fmod(_t() + i * 1.3, 9.1) < 1.6
-		Woolly.draw_toy(self, m[0], "cheer" if cheer else "idle", int(_t() * 13.0) if cheer else f + i * 3, Vector2(m[1], m[2]), m[4], m[3])
+		var known: bool = main.is_friend(m[0])
+		var cheer := known and fmod(_t() + i * 1.3, 9.1) < 1.6
+		Woolly.draw_toy(self, m[0], "cheer" if cheer else "idle", int(_t() * 13.0) if cheer else f + i * 3, Vector2(m[1], m[2]), m[4], m[3], Color.WHITE if known else SHADE)
 	var logo := Woolly.tex("ui_logo")
 	var w := 124.0 * (1.0 + 0.012 * sin(_t() * 1.8))
 	var lh := w * logo.get_height() / logo.get_width()
 	draw_texture_rect(logo, Rect2(80 - w / 2.0, 31 - lh / 2.0, w, lh), false)
-	var labels := ["CONTINUE", "NEW GAME", "BONUS: KNITTED WORLD"]
-	for i in 3:
-		_btn(TITLE_BTNS[i], labels[i], i == _sel, [F_BLUE, F_RED, F_PLUM][i], 7 if i < 2 else 6)
+	var labels := ["CONTINUE", "NEW GAME"]
+	for i in 2:
+		_btn(TITLE_BTNS[i], labels[i], i == _sel, [F_BLUE, F_RED][i], 8)
 	if _msg != "":
 		Woolly.panel(self, Rect2(20, 58, 120, 14), F_RED)
 		PixelFont.draw_centered(self, _msg, 80, 62.3, Color.WHITE, 7)
@@ -414,8 +445,9 @@ func _draw_title() -> void:
 
 func _card(r: Rect2, cid: String, on: bool, row_on: bool) -> void:
 	Woolly.panel(self, r.grow(1.0) if on else r, (F_GREEN if row_on else F_BLUE) if on else F_PLUM, GOLD if on else Color(CREAM, 0.45))
-	Woolly.draw_toy(self, cid, "cheer" if on else "idle", int(_t() * (13.0 if on else 9.0)), Vector2(r.get_center().x, r.end.y - 8.0), 0.92)
-	PixelFont.draw_centered(self, cid, r.get_center().x, r.end.y - 7.6, GOLD if on else CREAM, 6)
+	var known: bool = main.is_friend(cid)
+	Woolly.draw_toy(self, cid, "cheer" if on and known else "idle", int(_t() * (13.0 if on else 9.0)), Vector2(r.get_center().x, r.end.y - 8.0), 0.92, false, Color.WHITE if known else SHADE)
+	PixelFont.draw_centered(self, cid if known else "???", r.get_center().x, r.end.y - 7.6, GOLD if on else CREAM, 6)
 
 
 func _draw_select() -> void:
@@ -427,7 +459,11 @@ func _draw_select() -> void:
 	PixelFont.draw_centered(self, "LONG RANGE: SPIT & THROW!", 80, 69.5, GOLD if _select_row == 1 else CREAM)
 	for i in HeroScript.LONG_RANGE.size():
 		_card(Rect2(6 + i * 50, 78, 47, 39), HeroScript.LONG_RANGE[i], i == _long_idx, _select_row == 1)
-	_btn(START_RECT, "WORLD MAP", true, F_GREEN, 8)
+	if _msg != "":
+		Woolly.panel(self, Rect2(20, 121, 120, 20), F_RED)
+		PixelFont.draw_centered(self, _msg, 80, 128, Color.WHITE, 8)
+	else:
+		_btn(START_RECT, "WORLD MAP", true, F_GREEN, 8)
 
 
 ## World map: the leader walks between the buttons, seen from the front, side and back.
@@ -465,17 +501,30 @@ func _draw_map() -> void:
 		draw_set_transform(Vector2(320, 0), 0.0, Vector2(-1, 1))
 		draw_texture_rect_region(quilt, Rect2(160 - dx, 18, dx, 100), Rect2(1120 - dx * 7.0, 0, dx * 7.0, 700), Color(0.55, 0.52, 0.62))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	for n in MAP_NODES:      # stitched paths to the secret levels
+		if n.has("from") and n.code[0] == wcur and _on_map(n.idx):
+			var a: Vector2 = MAP_NODES[n.from].pos
+			var steps := int(a.distance_to(n.pos) / 4.0)
+			for k in range(1, steps):
+				if k % 2 == 1:
+					draw_line(a.lerp(n.pos, k / float(steps)), a.lerp(n.pos, (k + 0.8) / steps), Color(1.0, 0.95, 0.75), 1.6, true)
+			var hz := 15.0 + sin(_t() * 3.0)
+			draw_texture_rect(Woolly.tex("heart"), Rect2(n.pos - Vector2(hz, hz) / 2.0, Vector2(hz, hz)), false)
 	for n in MAP_NODES:
-		if n.code[0] != wcur:
+		if n.code[0] != wcur or not _on_map(n.idx):
 			continue
 		var unlocked: bool = main.is_level_unlocked(n.idx)
 		if not unlocked:
 			draw_circle(n.pos, 5.6, Color(0.25, 0.22, 0.32, 0.72), true, -1.0, true)
-		elif main.cleared_levels.has(n.idx):
+		elif main.cleared_levels.has(n.idx) and not n.has("from"):
 			draw_circle(n.pos, 5.6, Color(0.30, 0.85, 0.35, 0.55), true, -1.0, true)
 		if n.idx == _map_idx:
 			draw_arc(n.pos, 7.4 + sin(_t() * 5.0) * 0.6, 0.0, TAU, 32, Color.WHITE, 1.1, true)
 		PixelFont.draw_centered(self, n.code, n.pos.x, n.pos.y + 7.0, Color.WHITE if unlocked else DIM, 7)
+	for n in MAP_NODES:
+		if n.code[0] == wcur and n.idx < main.MAIN_COUNT and main.is_level_unlocked(n.idx):
+			for k in 3:
+				draw_texture_rect(Woolly.tex("heart"), Rect2(n.pos.x - 9.5 + k * 6.3, n.pos.y + 13.0, 6.2, 6.2), false, Color.WHITE if k < main.heart_count(n.idx) else Color(0.05, 0.02, 0.10, 0.45))
 	if _walk != Vector2.INF:
 		draw_set_transform(_walk + Vector2(0, -0.5), 0.0, Vector2(1.0, 0.45))
 		draw_circle(Vector2.ZERO, 5.5, Color(0.05, 0.02, 0.12, 0.3))
@@ -488,7 +537,7 @@ func _draw_map() -> void:
 	_btn(Rect2(112, 2, 44, 14), "WORLD 2" if wcur == "1" else "WORLD 1", false, F_BLUE)
 	Woolly.panel(self, Rect2(4, 121, 92, 19), F_PLUM)
 	PixelFont.draw_centered(self, _msg if _msg != "" else cur.name, 50, 125, GOLD if _msg != "" or open_ else DIM, 7 if _msg == "" else 6)
-	PixelFont.draw_centered(self, "LOCKED" if not open_ else ("BOSS LEVEL" if cur.boss else ("CLEARED" if main.cleared_levels.has(cur.idx) else "NEW!")), 50, 132.5, CREAM, 5)
+	PixelFont.draw_centered(self, "LOCKED" if not open_ else ("BOSS LEVEL" if cur.boss else ("CLEARED" if main.cleared_levels.has(cur.idx) else ("SECRET LEVEL" if cur.has("from") else "NEW!"))), 50, 132.5, CREAM, 5)
 	_btn(PLAY_RECT, "PLAY!", open_, F_GRAY, 10)
 
 

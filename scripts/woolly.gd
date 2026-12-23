@@ -22,17 +22,17 @@ static func tex(n: String) -> Texture2D:
 ## Frees the ground and backdrop art of the other worlds when a level starts.
 static func keep_theme(theme: String) -> void:
 	for n in _cache.keys():
-		for th in ["jungle", "rain", "snow", "pond", "ember"]:
+		for th in ["jungle", "rain", "snow", "pond", "ember", "cloud"]:
 			if th != theme and n.contains("_" + th):
 				_cache.erase(n)
 				break
-		if n.begins_with("world_") or n.begins_with("ui_map") or n == "ui_logo" or Data.CHARS.has(n):   # toys in play keep their own sheet
+		if n.begins_with("ui_map") or n == "ui_logo" or Data.CHARS.has(n):   # toys in play keep their own sheet
 			_cache.erase(n)
 
 
 ## Prop art: name -> how high its picture centre sits above the ground, in game px.
-const LIFT := {"tree": 31.1, "flower0": 4.8, "flower1": 4.8, "flower2": 4.8, "leaves": 6.3, "yarnball": 4.6, "sign": 9.2,
-	"spikes": 5.2, "fire": 7.9, "fire_top": 7.9, "vines": 7.9, "barrel": 7.2, "cage": 13.8}
+const LIFT := {"tree": 31.1, "flower0": 4.8, "flower1": 4.8, "flower2": 4.8, "leaves": 6.3, "yarnball": 4.8, "sign": 9.2,
+	"spikes": 5.2, "fire": 7.9, "fire_top": 7.9, "vines": 7.9, "barrel": 7.2, "cage": 13.8, "flag": 11.0, "arch": 19.0}
 const PX := 16.0 / 112.0
 
 
@@ -73,14 +73,14 @@ static func panel(ci: CanvasItem, r: Rect2, col: Color, stitch := Color(1, 0.96,
 
 
 ## One frame of a toy, feet at `foot`, drawn directly (menus).
-static func draw_toy(ci: CanvasItem, who: String, anim: String, i: int, foot: Vector2, k := 1.0, flip := false) -> void:
+static func draw_toy(ci: CanvasItem, who: String, anim: String, i: int, foot: Vector2, k := 1.0, flip := false, col := Color.WHITE) -> void:
 	var d: Dictionary = Data.CHARS[who]
 	var a: Array = d.anims[anim]
 	var f := int(a[0]) + posmod(i, int(a[1]))
 	var s: float = d.ppu * k
 	ci.texture_filter = LINEAR
 	ci.draw_set_transform(foot, 0.0, Vector2(-s if flip else s, s))
-	ci.draw_texture_rect_region(tex(who), Rect2(-d.w / 2.0, -d.foot, d.w, d.h), Rect2((f % int(d.cols)) * d.w, (f / int(d.cols)) * d.h, d.w, d.h))
+	ci.draw_texture_rect_region(tex(who), Rect2(-d.w / 2.0, -d.foot, d.w, d.h), Rect2((f % int(d.cols)) * d.w, (f / int(d.cols)) * d.h, d.w, d.h), col)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 

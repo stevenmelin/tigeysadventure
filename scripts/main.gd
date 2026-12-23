@@ -12,7 +12,8 @@ const PickupScript := preload("res://scripts/pickups.gd")
 const FxScript := preload("res://scripts/fx.gd")
 const OverlayScript := preload("res://scripts/overlay.gd")
 const Woolly := preload("res://scripts/woolly.gd")
-const WOOLLY_LEVEL := 7       # index of the knitted level in LEVEL_META
+const Levels := preload("res://scripts/levels.gd")
+const FoeScript := preload("res://scripts/foe.gd")
 
 const SFX := {
 	"jump": preload("res://audio/sfx/jump.ogg"),
@@ -98,79 +99,7 @@ const T_SIGN := 8
 
 const BUTTON_ACTIONS := ["move_left", "move_right", "jump", "attack", "swap"]
 
-# World 1-1: Rainforest (Finish Sign S)
-const LEVEL_1 := [
-	"................................................................................................................................",
-	"................................................................................................................................",
-	"................................................................................................................................",
-	".............................................................................................................................S..",
-	".........................................................................................................................#######",
-	".....................................................................................===.................................#######",
-	"............................................................................................F.........................##.#######",
-	"...................................................f........................................F.........................##.#######",
-	".....................r...........................====.......................................F...r..................##.##.#######",
-	"...................====.....f.b...................................................##################...=........##.##.##.#######",
-	"...........................#######........................................................V............=........##.##.##.#######",
-	"..P...ft.r.t.b.B.......crr.#######.tc.....B.f.r.b.....b..rt..................c..##........V...b......c.=.b...H..##.##.##.#######",
-	"######################################..###################################################################..###################",
-	"######################################..###################################################################..###################",
-]
-
-# World 1-2: Waterfall Climb (Vertical + Rain + Hazards + Finish Sign S)
-const LEVEL_2 := [
-	"................................................................................................................................",
-	"................................................................................................................................",
-	"................................................................................................................................",
-	"..............................r..r..c........................................................................................S..",
-	"............................===========..................................................................................#######",
-	"..................b...r....................b...r.....................................===.................................#######",
-	"...............=========................=========...........................................F.........................##.#######",
-	"............................................................................................F.........................##.#######",
-	"..........===...............===......................===....................................F...r..................##.##.#######",
-	"..................................................................................##################...V........##.##.##.#######",
-	".....................f.b..........V.........F.............................................V............V........##.##.##.#######",
-	"..P...t.^.r.b.B....#######....c...V....r....F....b..rt.......................c..##........V...b......c.V.b...H..##.##.##.#######",
-	"######################################..###################################################################..###################",
-	"######################################..###################################################################..###################",
-]
-
-# World 1-3: Vine Canopy (Vertical + Jungle + Vine Walls + Spikes + Finish Sign S)
-const LEVEL_3 := [
-	"................................................................................................................................",
-	"................................................................................................................................",
-	"................................................................................................................................",
-	".........................r.r.r.c.............................................................................................S..",
-	".......................===========.......................................................................................#######",
-	".............b....................................b..................................===.................................#######",
-	"..........=======..............................=======......................................F.........................##.#######",
-	".........................===..........===...................................................F.........................##.#######",
-	"............................................................................................F...r..................##.##.#######",
-	"......===..................................................===....................##################...F........##.##.##.#######",
-	".................b...........V........V........b..........................................V............F........##.##.##.#######",
-	"..P...^.r.^.B...###..c..r....V...^....V...B...###...rt.......................c..##........V...b......c.F.b...H..##.##.##.#######",
-	"######################################..###################################################################..###################",
-	"######################################..###################################################################..###################",
-]
-
-# World 1-4: Ember Ridge (Vertical + Snow + Fire Walls + Spikes + Finish Sign S)
-const LEVEL_4 := [
-	"................................................................................................................................",
-	"................................................................................................................................",
-	"................................................................................................................................",
-	".......................r...r...c...r.........................................................................................S..",
-	".....................=================...................................................................................#######",
-	"...........b.............................................b...........................===.................................#######",
-	"........=======.......................................=======...............................F.........................##.#######",
-	".......................====...........====..................................................F.........................##.#######",
-	"............................................................................................F...r..................##.##.#######",
-	".....====.....................................................====................##################...V........##.##.##.#######",
-	"...............b..........F.......V........F.........b....................................V............V........##.##.##.#######",
-	"..P..^..r.B..###..c..r....F...^...V...^....F...B...###...rt..................c..##........V...b......c.V.b...H..##.##.##.#######",
-	"######################################..###################################################################..###################",
-	"######################################..###################################################################..###################",
-]
-
-# World 1-5: Big Teddy's Lair (Boss Level - also used by autotest.gd)
+# Little flat test level for autotest.gd (the real levels live in scripts/levels.gd)
 const ARENA_COL := 66
 const LEVEL := [
 	"................................................................................",
@@ -184,47 +113,14 @@ const LEVEL := [
 	"######################################..########################################",
 ]
 
-# World 2-1: Lily Pond (Pinky bunnies float down on their ears; spike reeds ^)
-const LEVEL_W2_1 := [
-	"................................................................................................................................",
-	"................................................................................................................................",
-	"................................................................................................................................",
-	".............................................................................................................................S..",
-	".........................................................................................................................#######",
-	".....................................................................................===.................................#######",
-	"............................................................................................F.........................##.#######",
-	"...............................................................c............................F.........................##.#######",
-	"......................r......................b................===...........................F...r..................##.##.#######",
-	".....................====...................===...................................##################...F........##.##.##.#######",
-	"............................###...........................................................V............F........##.##.##.#######",
-	"..P..ft..r..b..c.......^..b.###..B..f.....^.....b...r..b.....t....b..r..^....c..##........V...b......c.F.b...H..##.##.##.#######",
-	"##################..##################..##################..###############################################..###################",
-	"##################..##################..##################..###############################################..###################",
-]
-
-# World 2-2: Quackers' Swamp (boss arena from ARENA_COL)
-const LEVEL_W2_2 := [
-	"................................................................................",
-	"................................................................................",
-	"................................................................................",
-	".........................b......................................................",
-	"........................===.....................................................",
-	"................................................................................",
-	"..P...t..r..b.......c.^.......B...b..f.......r..b...^...b...t.......o.c.o..T..J.",
-	"################..######################..######################################",
-	"################..######################..######################################",
-]
-
-const LEVEL_META := [
-	{"name": "1-1 RAINFOREST", "weather": "jungle", "rows": LEVEL_1, "arena_col": -1},
-	{"name": "1-2 WATERFALL CLIMB", "weather": "rain", "rows": LEVEL_2, "arena_col": -1},
-	{"name": "1-3 VINE CANOPY", "weather": "jungle", "rows": LEVEL_3, "arena_col": -1},
-	{"name": "1-4 SNOWY RIDGE", "weather": "snow", "rows": LEVEL_4, "arena_col": -1},
-	{"name": "1-5 BIG TEDDY LAIR", "weather": "jungle", "theme": "ember", "rows": LEVEL, "arena_col": ARENA_COL},
-	{"name": "2-1 LILY POND", "weather": "pond", "rows": LEVEL_W2_1, "arena_col": -1},
-	{"name": "2-2 QUACKERS SWAMP", "weather": "pond", "rows": LEVEL_W2_2, "arena_col": ARENA_COL},
-	{"name": "KNITTED WORLD", "weather": "woolly", "rows": Woolly.Data.LEVEL, "arena_col": -1},
-]
+## Levels 0-6 = the two worlds, 7-11 = secret levels behind the heart gates, 12 = the little test level above.
+const LEVELS: Array = Levels.ALL
+const MAIN_COUNT := 7
+const LEVEL_COUNT := 12
+const TEST_LEVEL := 12
+const TEST_META := {"name": "TEST", "weather": "jungle", "theme": "ember", "tint": "", "bonus": "", "rows": LEVEL, "arena_col": ARENA_COL}
+const SECRET_OF := {0: 7, 1: 8, 2: 9, 3: 10, 5: 11}      # level -> the secret level its heart gate opens
+const STARTERS := ["tigey", "ellie"]                      # everybody else is found in the secret levels
 
 const INPUT_KEYS := {
 	"move_left": [KEY_LEFT, KEY_A],
@@ -243,6 +139,10 @@ static var selected_long := "ellie"
 static var title_shown := false
 static var current_level := 0
 static var cleared_levels := {}
+static var hearts := {}          # level -> bitmask of Stuffing Hearts found
+static var secrets := {}         # secret levels that have been opened
+static var friends := {}         # rescued buddies
+static var checkpoint := {}      # {level, pos} - pillow flag touched in this level
 
 var hero: CharacterBody2D
 var bunnies: Array = []
@@ -257,7 +157,8 @@ var test_invuln := false
 var jessica_free := false
 var weather := "jungle"
 var woolly := true           # the whole game is knitted now
-var knit_level := false      # the hand-made one-piece Knitted World level
+var bonus := ""              # secret level: who waits at the sign
+var tint := ""
 var theme := "jungle"        # yarn colours: jungle, rain, snow, pond, ember
 var ui_dx := 0.0              # widescreen: how far the 160-px UI box sits from the left edge
 var _ui_layers: Array = []
@@ -266,6 +167,18 @@ var pond := false   # World 2 (Lily Pond theme, Pinky, Quackers)
 var _bubbles: Array = []   # [sprite, velocity] - Quackers' bubble shots
 
 var _cells := {}
+var _ledges := {}        # jump-through ledges
+var _false := {}         # false walls: look solid, hide a secret
+var _springs := {}       # pillow cell -> its left cell
+var _spring_t := {}      # left cell -> squash timer
+var _clouds: Array = []  # [body, base, "M"/"N", phase, sprite]
+var _gate := Vector2.INF
+var _gate_t := 0.0
+var _flags: Array = []
+var _front: Node2D
+var _front_a := 1.0
+var _friend: Sprite2D = null
+var _friend_puppet: RefCounted = null
 var _tiles: Array = []
 var _spikes: Array = []
 var _fire_walls := {}
@@ -324,18 +237,21 @@ func _ready() -> void:
 	_build_audio()
 	var is_autotest := "--autotest" in OS.get_cmdline_user_args()
 	if is_autotest:
-		current_level = 4
+		current_level = TEST_LEVEL
+		selected_short = "tigey"
+		selected_long = "ellie"
 	for arg in OS.get_cmdline_user_args():   # dev: --level=6 jumps straight to a level
 		if arg.begins_with("--level="):
 			current_level = int(arg.substr(8))
 			title_shown = true
 		if arg == "--boss":
 			boss_checkpoint = true
-	var meta: Dictionary = LEVEL_META[clampi(current_level, 0, LEVEL_META.size() - 1)]
+	var meta: Dictionary = TEST_META if current_level == TEST_LEVEL else LEVELS[clampi(current_level, 0, LEVEL_COUNT - 1)]
 	weather = meta.weather
 	pond = weather == "pond"
-	knit_level = weather == "woolly"
-	theme = meta.get("theme", "jungle" if knit_level else weather)
+	theme = meta.theme
+	bonus = meta.bonus
+	tint = meta.tint
 	Woolly.keep_theme(theme)
 	get_viewport().snap_2d_transforms_to_pixel = false
 	get_viewport().snap_2d_vertices_to_pixel = false
@@ -351,7 +267,7 @@ func _ready() -> void:
 	if boss_checkpoint and _has_boss_arena:
 		_start_at_boss()
 	else:
-		play_music(MUSIC_WORLD_CLEAR if knit_level else ((MUSIC_W2_SWAMP if _has_boss_arena else MUSIC_W2_POND) if pond else MUSIC_LEVEL), true, 1.0 if knit_level else 3.0)
+		play_music(MUSIC_WORLD_CLEAR if bonus != "" else ((MUSIC_W2_SWAMP if _has_boss_arena else MUSIC_W2_POND) if pond else MUSIC_LEVEL), true, 1.0 if bonus != "" else 3.0)
 	get_tree().root.size_changed.connect(_apply_layout)
 	_apply_layout()
 	var touch := DisplayServer.is_touchscreen_available() or _force_touch()
@@ -360,16 +276,15 @@ func _ready() -> void:
 		overlay.open("title")
 		play_music(MUSIC_WORLD_CLEAR, true, 1.0)   # title theme: Play Time
 	if not boss_checkpoint:
-		_show_banner(meta.name, "TAP BONES FOR SHOP" if touch else "Z JUMP X ATTACK C SWAP ESC MENU", 4.0)
+		_show_banner(meta.name, "A SECRET FRIEND IS HERE..." if bonus != "" and not is_friend(bonus) else ("FIND 3 STUFFING HEARTS" if bonus == "" else "WELCOME BACK"), 3.0)
 	if build_id != "" and not _panel.visible:
 		_build_label_t = 5.0
 	var dev := false
-	for a in ["--bot", "--shots", "--tour", "--menus", "--smoke"]:
+	for a in ["--tour", "--menus", "--smoke", "--replay", "--overview"]:
 		dev = dev or a in OS.get_cmdline_user_args()
 	if dev:
 		var bot: Node = load("res://scripts/shots.gd").new()
 		bot.set("main", self)
-		bot.set("shots", "--shots" in OS.get_cmdline_user_args())
 		add_child(bot)
 	if is_autotest:
 		var t: Node = load("res://scripts/autotest.gd").new()
@@ -378,13 +293,30 @@ func _ready() -> void:
 
 
 func is_level_unlocked(idx: int) -> bool:
+	if idx >= MAIN_COUNT:
+		return secrets.has(idx)
 	if idx == 0 or idx == 5:   # PLAYTEST: World 2 open without beating World 1
 		return true
 	return cleared_levels.has(idx - 1)
 
 
+func is_friend(who: String) -> bool:
+	return who in STARTERS or friends.has(who)
+
+
+func heart_count(idx := -1) -> int:
+	var m: int = hearts.get(current_level if idx < 0 else idx, 0)
+	return (m & 1) + (m >> 1 & 1) + (m >> 2 & 1)
+
+
 func new_game() -> void:
 	cleared_levels.clear()
+	hearts.clear()
+	secrets.clear()
+	friends.clear()
+	checkpoint = {}
+	selected_short = "tigey"
+	selected_long = "ellie"
 	upgrades.clear()
 	bones = 0
 	current_level = 0
@@ -401,8 +333,9 @@ func is_won() -> bool:
 
 
 func start_level(idx: int) -> void:
-	current_level = clampi(idx, 0, LEVEL_META.size() - 1)
+	current_level = clampi(idx, 0, LEVEL_COUNT - 1)
 	boss_checkpoint = false
+	checkpoint = {}
 	save_progress()
 	get_tree().paused = false
 	get_tree().reload_current_scene()
@@ -414,6 +347,9 @@ func apply_character_selection(short_id: String, long_id: String) -> void:
 		return
 	if not long_id in HeroScript.LONG_RANGE:
 		push_error("apply_character_selection: '%s' is not LONG_RANGE" % long_id)
+		return
+	if not is_friend(short_id) or not is_friend(long_id):
+		push_error("apply_character_selection: %s / %s is still locked" % [short_id, long_id])
 		return
 	selected_short = short_id
 	selected_long = long_id
@@ -453,7 +389,7 @@ func _setup_input() -> void:
 
 func _build_background() -> void:
 	_bg_sky = Node2D.new()
-	_bg_sky.z_index = -12
+	_bg_sky.z_index = -13
 	_bg_sky.draw.connect(_draw_sky)
 	add_child(_bg_sky)
 	_bg_mountains = Node2D.new()
@@ -465,9 +401,12 @@ func _build_background() -> void:
 	_bg_far.draw.connect(_draw_hills)
 	add_child(_bg_far)
 	_bg_clouds = Node2D.new()
-	_bg_clouds.z_index = -9
+	_bg_clouds.z_index = -12
 	_bg_clouds.draw.connect(_draw_clouds)
 	add_child(_bg_clouds)
+	var dim: Color = {"deep": Color(0.66, 0.76, 0.80), "night": Color(0.36, 0.42, 0.74)}.get(tint, Color.WHITE)
+	for n in [_bg_sky, _bg_mountains, _bg_far, _bg_clouds]:
+		n.modulate = dim
 	for i in 3:
 		_birds.append({"x": randf_range(0, 320), "y": randf_range(16, 46), "spd": randf_range(12, 22), "phase": randf() * TAU})
 
@@ -513,7 +452,31 @@ func _parse_level(rows: Array, arena_col: int) -> void:
 					_tiles.append([cell, T_BLOCK])
 				"P":
 					start = foot
-				"*":   # floating bone (knitted level)
+				"-":
+					_ledges[cell] = true
+				"%":
+					_false[cell] = true
+				"U":
+					_springs[cell] = cell
+					_springs[cell + Vector2i(1, 0)] = cell
+					_add_one_way(Rect2(x * TILE, y * TILE, TILE * 2, 4))
+				"M", "N":
+					_spawn_cloud(Vector2(x * TILE + 8, y * TILE), c)
+				"@":
+					_spawn_heart(foot, x)
+				"K":
+					_flags.append(foot)
+				"D":
+					_gate = foot
+				"z", "i":
+					var fo: Node2D = FoeScript.new()
+					fo.kind = "bee" if c == "z" else "pins"
+					fo.main = self
+					fo.position = foot
+					fo.z_index = 2
+					bunnies.append(fo)
+					add_child(fo)
+				"*":   # floating bone
 					var fb: Node2D = PickupScript.new()
 					fb.kind = "bone"
 					fb.main = self
@@ -579,6 +542,15 @@ func _parse_level(rows: Array, arena_col: int) -> void:
 				_add_wall(Rect2(x0 * TILE, y * TILE, (x - x0) * TILE, TILE))
 			else:
 				x += 1
+	for y in rows.size():
+		var x := 0
+		while x < level_w:
+			var x0 := x
+			while x < level_w and _ledges.has(Vector2i(x, y)):
+				x += 1
+			if x > x0:
+				_add_one_way(Rect2(x0 * TILE, y * TILE, (x - x0) * TILE, 4))
+			x += 1
 	_add_wall(Rect2(-TILE, -VIEW.y, TILE, level_h + VIEW.y * 2))
 	_add_wall(Rect2(level_w * TILE, -VIEW.y, TILE, level_h + VIEW.y * 2))
 
@@ -589,6 +561,21 @@ func _parse_level(rows: Array, arena_col: int) -> void:
 	_deco.texture_filter = Woolly.LINEAR
 	_deco.draw.connect(_draw_deco)
 	add_child(_deco)
+
+	_front = Node2D.new()      # false walls are drawn in front of the heroes and fade when you slip inside
+	_front.z_index = 5
+	_front.texture_filter = Woolly.LINEAR
+	_front.draw.connect(func(): _draw_cells(_front, _false))
+	add_child(_front)
+	if bonus != "":
+		_friend = Sprite2D.new()
+		_friend.z_index = 1
+		add_child(_friend)
+		_friend_puppet = Woolly.Puppet.new(_friend)
+		_friend_puppet.set_who(bonus)
+		_friend.position = _finish_sign_rect.position + Vector2(26, 16)
+		_friend.flip_h = true
+		_friend.modulate = Color.WHITE if is_friend(bonus) else Color(0.02, 0.01, 0.05)
 
 	if _has_boss_arena:
 		_jessica = Sprite2D.new()
@@ -616,6 +603,8 @@ func _parse_level(rows: Array, arena_col: int) -> void:
 	hero = HeroScript.new()
 	hero.main = self
 	hero.party = _team()
+	if checkpoint.get("level", -1) == current_level:
+		start = checkpoint.pos
 	hero.position = start
 	hero.z_index = 3
 	add_child(hero)
@@ -641,6 +630,72 @@ func _add_wall(r: Rect2) -> StaticBody2D:
 	body.position = r.position
 	add_child(body)
 	return body
+
+
+## Jump up through it, land on top.
+func _add_one_way(r: Rect2, moving := false) -> PhysicsBody2D:
+	var body: PhysicsBody2D = AnimatableBody2D.new() if moving else StaticBody2D.new()
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var shape := RectangleShape2D.new()
+	shape.size = r.size
+	var cs := CollisionShape2D.new()
+	cs.shape = shape
+	cs.position = r.size / 2.0
+	cs.one_way_collision = true
+	body.add_child(cs)
+	body.position = r.position
+	add_child(body)
+	return body
+
+
+## Cotton cloud you can ride: "M" drifts sideways, "N" floats up and down (3 tiles each way).
+func _spawn_cloud(at: Vector2, c: String) -> void:
+	var b := _add_one_way(Rect2(at - Vector2(24, 0), Vector2(48, 4)), true)
+	var s := Sprite2D.new()
+	Woolly.prop(s, "cloudplat")
+	s.position = Vector2(24, 4.2)
+	s.z_index = 1
+	b.add_child(s)
+	_clouds.append([b, at - Vector2(24, 0), c, at.x * 0.13, s])
+
+
+func _spawn_heart(foot: Vector2, col: int) -> void:
+	var h: Node2D = PickupScript.new()
+	h.kind = "heart"
+	h.main = self
+	h.floating = true
+	h.position = foot + Vector2(0, -2)
+	h.set_meta("order", col)
+	add_child(h)
+	_heart_nodes.append(h)
+
+
+var _heart_nodes: Array = []
+
+
+func on_heart_collected(h: Node) -> void:
+	var m: int = hearts.get(current_level, 0)
+	var bit: int = 1 << _heart_nodes.find(h)
+	spawn_fx("spark", h.position + Vector2(0, -7))
+	play_sfx("bone")
+	if m & bit:
+		return
+	hearts[current_level] = m | bit
+	play_sfx("buddy_join")
+	var n := heart_count()
+	if n < 3:
+		_show_banner("STUFFING HEART!", "%d OF 3" % n, 1.6)
+	elif SECRET_OF.has(current_level):
+		_gate_t = 0.0
+		_show_banner("ALL 3 HEARTS!", "THE SECRET GATE IS OPEN!", 3.0)
+		play_sfx("win")
+	else:
+		bones += 5
+		_show_banner("ALL 3 HEARTS!", "+5 BONES!", 3.0)
+		play_sfx("win")
+	save_progress()
+	_hud.queue_redraw()
 
 
 func _spawn_bunny(pos: Vector2) -> void:
@@ -775,6 +830,8 @@ func _apply_layout() -> void:
 func is_solid_at(p: Vector2) -> bool:
 	var cell := Vector2i(floori(p.x / TILE), floori(p.y / TILE))
 	if _cells.has(cell) or _blocks.has(cell) or _fire_walls.has(cell) or _vine_walls.has(cell):
+		return true
+	if _ledges.has(cell) and fposmod(p.y, TILE) < 5.0:
 		return true
 	for r in rocks:
 		if is_instance_valid(r) and not r.breaking and r.body_rect().has_point(p):
@@ -914,12 +971,20 @@ func _load_progress() -> void:
 	bones = int(cfg.get_value("progress", "bones", 0))
 	selected_short = str(cfg.get_value("progress", "selected_short", "tigey"))
 	selected_long = str(cfg.get_value("progress", "selected_long", "ellie"))
-	if not selected_short in HeroScript.SHORT_RANGE:
+	for i in LEVEL_COUNT:
+		if int(cfg.get_value("hearts", "level_%d" % i, 0)) > 0:
+			hearts[i] = int(cfg.get_value("hearts", "level_%d" % i, 0))
+		if cfg.get_value("secrets", "level_%d" % i, false):
+			secrets[i] = true
+	for who in HeroScript.SHORT_RANGE + HeroScript.LONG_RANGE:
+		if cfg.get_value("friends", who, false):
+			friends[who] = true
+	if not selected_short in HeroScript.SHORT_RANGE or not is_friend(selected_short):
 		selected_short = "tigey"
-	if not selected_long in HeroScript.LONG_RANGE:
+	if not selected_long in HeroScript.LONG_RANGE or not is_friend(selected_long):
 		selected_long = "ellie"
-	for i in LEVEL_META.size():
-		if cfg.get_value("world1", "cleared_%d" % i, false):
+	for i in LEVEL_COUNT:
+		if cfg.get_value("world1", "cleared_%d" % i, false) and (i < MAIN_COUNT or cfg.get_value("secrets", "level_%d" % i, false)):
 			cleared_levels[i] = true
 	for id in UPGRADE_IDS:
 		if cfg.get_value("upgrades", id, false):
@@ -932,8 +997,13 @@ func save_progress() -> void:
 	cfg.set_value("progress", "bones", bones)
 	cfg.set_value("progress", "selected_short", selected_short)
 	cfg.set_value("progress", "selected_long", selected_long)
-	for i in LEVEL_META.size():
+	for i in LEVEL_COUNT:
 		cfg.set_value("world1", "cleared_%d" % i, cleared_levels.has(i))
+	for i in LEVEL_COUNT:
+		cfg.set_value("hearts", "level_%d" % i, hearts.get(i, 0))
+		cfg.set_value("secrets", "level_%d" % i, secrets.has(i))
+	for who in HeroScript.SHORT_RANGE + HeroScript.LONG_RANGE:
+		cfg.set_value("friends", who, friends.has(who))
 	for id in UPGRADE_IDS:
 		cfg.set_value("upgrades", id, upgrades.has(id))
 	var err := cfg.save(SETTINGS_PATH)
@@ -951,6 +1021,7 @@ func wipe_run() -> void:
 
 func restart_level() -> void:
 	boss_checkpoint = false
+	checkpoint = {}
 	wipe_run()
 	get_tree().paused = false
 	get_tree().reload_current_scene()
@@ -1194,18 +1265,67 @@ func on_finish_sign_reached() -> void:
 		return
 	_won = true
 	hero.controls_locked = true
+	checkpoint = {}
 	cleared_levels[current_level] = true
 	save_progress()
 	spawn_fx("spark", _finish_sign_rect.get_center())
+	if bonus != "":
+		_meet_friend()
+		return
 	play_sfx("win")
-	_show_banner("LEVEL CLEAR!", "PLAY AGAIN!" if knit_level else "NEXT STAGE UNLOCKED!", 4.0)
-	get_tree().create_timer(3.2).timeout.connect(func():
+	var left_ := 3 - heart_count()
+	_show_banner("LEVEL CLEAR!", "NEXT STAGE UNLOCKED!" if left_ == 0 else ("%d HEART%s STILL HIDDEN" % [left_, "" if left_ == 1 else "S"]), 4.0)
+	_after(3.2, func():
+		current_level = mini(current_level + 1, MAIN_COUNT - 1)
+		overlay.open("map"))
+
+
+func _after(secs: float, what: Callable) -> void:
+	get_tree().create_timer(secs).timeout.connect(func():
 		if not ("--autotest" in OS.get_cmdline_user_args()):
-			if knit_level:
-				start_level(WOOLLY_LEVEL)
-				return
-			current_level = mini(current_level + 1, WOOLLY_LEVEL - 1)
-			overlay.open("map"))
+			what.call())
+
+
+## Secret level: the black silhouette by the sign turns out to be a new buddy.
+func _meet_friend() -> void:
+	var fresh := not is_friend(bonus)
+	var home: int = SECRET_OF.find_key(current_level)
+	if fresh:
+		friends[bonus] = true
+		if bonus in HeroScript.SHORT_RANGE:
+			selected_short = bonus
+		else:
+			selected_long = bonus
+		save_progress()
+		_show_banner("WHO IS IT?", "", 1.2)
+		stop_music(0.4)
+	get_tree().create_timer(1.2 if fresh else 0.1).timeout.connect(func():
+		for k in 3:
+			spawn_fx("poof", _friend.position + Vector2(-8 + k * 8, -14))
+		_friend.modulate = Color.WHITE
+		_friend_puppet.kick(6.0)
+		play_sfx("win")
+		_show_banner(bonus + (" JOINED YOU!" if fresh else " SAYS HI!"), "PICK YOUR NEW BUDDY!" if fresh else "", 4.0))
+	_after(4.6, func():
+		current_level = home
+		overlay.open("select" if fresh else "map"))
+
+
+## Walking into the open heart gate = the alternate exit: clears the level AND opens its secret level.
+func _enter_gate() -> void:
+	_won = true
+	hero.controls_locked = true
+	checkpoint = {}
+	cleared_levels[current_level] = true
+	secrets[SECRET_OF[current_level]] = true
+	save_progress()
+	play_sfx("world_enter")
+	for k in 3:
+		spawn_fx("spark", _gate + Vector2(-10 + k * 10, -16))
+	_show_banner("SECRET EXIT!", "A BONUS LEVEL APPEARED!", 3.0)
+	_after(2.4, func():
+		current_level = SECRET_OF[current_level]
+		overlay.open("map"))
 
 
 func on_boss_landed(pos: Vector2) -> void:
@@ -1228,7 +1348,7 @@ func _drop_barrel_if_needed() -> void:
 		x = randf_range(_arena_left + 24.0, _cage_pos.x - 32.0)
 		if absf(x - hero.position.x) > 28.0:
 			break
-	_spawn_throwable(Vector2(roundf(x), -16.0), "barrel", "drop_in")
+	_spawn_throwable(Vector2(roundf(x), maxf(-16.0, level_h - 210.0)), "barrel", "drop_in")
 
 
 func on_boss_defeated() -> void:
@@ -1288,12 +1408,18 @@ func _show_banner(title: String, sub: String, secs: float) -> void:
 
 
 func _physics_process(_delta: float) -> void:
+	_cloud_t += _delta
+	_move_clouds()
 	if hero.dead or _won:
 		return
 	var pr: Rect2 = hero.body_rect()
 	if hero.is_on_ceiling():   # Mario-style head bonk
 		if not break_block_at(Vector2(pr.position.x + 2.0, pr.position.y - 3.0)):
 			break_block_at(Vector2(pr.end.x - 2.0, pr.position.y - 3.0))
+	_update_toys(_delta, pr)
+	if _gate != Vector2.INF and heart_count() == 3 and absf(hero.position.x - _gate.x) < 7.0 and absf(hero.position.y - _gate.y) < 10.0:
+		_enter_gate()
+		return
 	if _has_finish_sign and pr.intersects(_finish_sign_rect):
 		on_finish_sign_reached()
 		return
@@ -1311,6 +1437,45 @@ func _physics_process(_delta: float) -> void:
 	_update_push(_delta, pr)
 	if _has_boss_arena and not _arena_locked and hero.position.x > _arena_left + 24.0:
 		_lock_arena()
+
+
+## Springs, checkpoint flags and false walls.
+func _update_toys(delta: float, pr: Rect2) -> void:
+	for k in _spring_t.keys():
+		_spring_t[k] -= delta
+		if _spring_t[k] <= 0.0:
+			_spring_t.erase(k)
+	if hero.is_on_floor():
+		for dx in [0.0, -4.5, 4.5]:
+			var cell := Vector2i(floori((hero.position.x + dx) / TILE), floori((hero.position.y + 2.0) / TILE))
+			if _springs.has(cell):
+				hero.bounce(-412.0)
+				_spring_t[_springs[cell]] = 0.35
+				play_sfx("frog_hop")
+				break
+	for f in _flags:
+		if checkpoint.get("pos", Vector2.INF) != f and pr.intersects(Rect2(f + Vector2(-6, -28), Vector2(12, 28))):
+			checkpoint = {"level": current_level, "pos": f}
+			spawn_fx("spark", f + Vector2(4, -18))
+			play_sfx("pick_up")
+			_show_banner("CHECKPOINT!", "", 1.2)
+	if not _false.is_empty():
+		var inside := false
+		for dy in [-12.0, -3.0]:
+			for dx in [-10.0, 0.0, 10.0]:
+				inside = inside or _false.has(Vector2i(floori((hero.position.x + dx) / TILE), floori((hero.position.y + dy) / TILE)))
+		_front_a = move_toward(_front_a, 0.25 if inside else 1.0, delta * 4.0)
+		_front.modulate.a = _front_a
+
+
+func _move_clouds() -> void:
+	for c in _clouds:
+		var k := sin(_cloud_t * 0.85 + c[3])
+		c[0].position = c[1] + (Vector2(48.0 * k, 0) if c[2] == "M" else Vector2(0, 48.0 * k))
+		c[4].scale.y = c[4].scale.x * (1.0 + 0.03 * sin(_cloud_t * 3.0 + c[3]))
+
+
+var _cloud_t := 0.0
 
 
 ## Boulders can be shoved by walking into them; they slide until blocked and fall off ledges.
@@ -1410,8 +1575,8 @@ func _process(delta: float) -> void:
 			_hud.queue_redraw()
 
 
-## Zoomed-in camera (DKC / Yoshi feel): heroes fill ~20% of the screen height.
-const CAM_ZOOM := 1.25
+## Zoomed-in camera (DKC / Yoshi feel): heroes fill ~18% of the screen height, with room to see the next ledge.
+const CAM_ZOOM := 1.12
 
 
 func _update_camera() -> void:
@@ -1420,26 +1585,7 @@ func _update_camera() -> void:
 	_camera.zoom = Vector2(CAM_ZOOM, CAM_ZOOM)
 	var hw := (VIEW.x + ui_dx * 2.0) / (2.0 * CAM_ZOOM)
 	var play_h := VIEW.y / CAM_ZOOM            # visible gameplay height (panel sits below on phones)
-	var min_x := hw if not _arena_locked else _arena_left + hw
-	if woolly:
-		_update_woolly_camera(hw, play_h)
-		return
-	var cx := clampf(roundf(hero.position.x), min_x, maxf(min_x, level_w * TILE - hw))
-	var ty := clampf(roundf(hero.position.y - 18.0 - play_h / 2.0), 0.0, maxf(0.0, level_h - play_h))
-	var cy := ty + view_h / (2.0 * CAM_ZOOM)
-	var pos := Vector2(cx, cy)
-	if _shake > 0.0:
-		_shake -= get_process_delta_time()
-		pos += Vector2(randi_range(-2, 2), randi_range(-1, 1))
-	_camera.position = pos
-	var left := cx - hw
-	var top := ty
-	_bg_sky.position = Vector2(roundf(left * 0.85), roundf(top * 0.9))
-	_bg_mountains.position = Vector2(roundf(left * 0.65), roundf(top * 0.75))
-	_bg_far.position = Vector2(roundf(left * 0.4), roundf(top * 0.5))
-	_bg_clouds.position = Vector2(roundf(left * 0.15), roundf(top * 0.25))
-	if _weather_draw:
-		_weather_draw.position = Vector2(roundf(left), roundf(top))
+	_update_woolly_camera(hw, play_h)
 
 
 ## Knitted level: smooth camera that looks ahead and only follows jumps loosely.
@@ -1463,10 +1609,12 @@ func _update_woolly_camera(hw: float, play_h: float) -> void:
 		pos += Vector2(randf_range(-1.5, 1.5), randf_range(-1, 1))
 	_camera.position = pos
 	var left := cx - hw
-	var drop := 24.0 * ty / maxf(1.0, level_h - play_h)
-	_bg_sky.position = Vector2(left * 0.94, ty - drop)
-	_bg_mountains.position = Vector2(left * 0.84, ty - drop * 0.8)
-	_bg_far.position = Vector2(left * 0.60, ty - drop)
+	var deep := ty / maxf(1.0, level_h - play_h)      # 0 = top of the level, 1 = bottom: hills sink away as you climb
+	_bg_sky.position = Vector2(left * 0.94, ty - 8.0 * deep)
+	_bg_mountains.position = Vector2(left * 0.84, ty + lerpf(34.0, -6.0, deep))
+	_bg_far.position = Vector2(left * 0.60, ty + lerpf(62.0, -8.0, deep))
+	_bg_clouds.position = Vector2(left, ty + lerpf(16.0, -30.0, deep))
+	_bg_clouds.queue_redraw()
 	if _weather_draw:
 		_weather_draw.position = Vector2(left, ty)
 
@@ -1536,6 +1684,9 @@ func _update_follower(delta: float) -> void:
 
 
 func _update_jessica(delta: float) -> void:
+	if _friend:
+		_friend_puppet.springs(delta, 0.0)
+		_friend_puppet.show("cheer" if _won and _friend.modulate.r > 0.5 else "idle", int(_time * (13.0 if _won else 8.0)))
 	if _jessica == null:
 		return
 	_jessica_t += delta
@@ -1576,14 +1727,22 @@ func _draw_hills() -> void:
 	_draw_strip(_bg_far, "mid")
 
 
+## Cotton-wool clouds, drifting slowly.
 func _draw_clouds() -> void:
-	pass
+	_bg_clouds.texture_filter = Woolly.LINEAR
+	var sw := (VIEW.x + ui_dx * 2.0) / CAM_ZOOM
+	var col: Color = {"rain": Color(0.70, 0.75, 0.84), "ember": Color(1.0, 0.86, 0.78), "cloud": Color(1, 0.96, 0.99)}.get(theme, Color.WHITE)
+	var span := sw + 130.0
+	for i in 8:
+		var t := Woolly.tex("cloud%d" % (i % 3))
+		var k: float = [0.95, 0.62, 0.78, 0.5][i % 4]
+		var size := t.get_size() * Woolly.PX * k
+		var x := fposmod(i * 71.0 + _time * (2.0 + k * 3.0) - _bg_clouds.position.x * (0.06 + 0.10 * k), span) - 65.0
+		_bg_clouds.draw_texture_rect(t, Rect2(Vector2(x, 8.0 + fposmod(i * 37.0, 74.0)) - size / 2.0, size), false, col)
 
 
 ## Yarn rain, crochet snowflakes, drifting felt leaves and petals.
 func _draw_weather() -> void:
-	if knit_level:
-		return
 	for p in _particles:
 		var at := Vector2(p.x, p.y)
 		if weather == "rain":
@@ -1604,45 +1763,64 @@ func _draw_weather() -> void:
 
 
 func _solid_tile(x: int, y: int) -> bool:
-	return _cells.has(Vector2i(x, y)) or (y >= level_h / TILE and _cells.has(Vector2i(x, level_h / TILE - 1))) or ((x < 0 or x >= level_w) and _cells.has(Vector2i(clampi(x, 0, level_w - 1), y)))
+	if x < 0 or x >= level_w or y >= level_h / TILE:
+		x = clampi(x, 0, level_w - 1)
+		y = mini(y, level_h / TILE - 1)
+	return _cells.has(Vector2i(x, y)) or _false.has(Vector2i(x, y))
 
 
-## The knitted ground: seamless 16-tile strips with rounded ends, plus stuffed ledges for thin platforms.
+## Plush ground: tufted fleece, rolled edges, and a shaggy faux-fur top that hangs over the sides.
+func _draw_cells(ci: CanvasItem, cells: Dictionary) -> void:
+	var fill := Woolly.tex("fl_%s_fill" % theme)
+	for c in cells:
+		ci.draw_texture_rect_region(fill, Rect2(c.x * TILE, c.y * TILE, 16.05, 16.05), Rect2((c.x % 16) * 112, (c.y % 4) * 112, 112, 112))
+	for c in cells:      # sewn-on patches and buttons
+		var h := posmod(c.x * 7919 + c.y * 104729 + c.x * c.y * 31, 97)
+		if h < 6 and _solid_tile(c.x, c.y - 1) and _solid_tile(c.x, c.y - 2) and _solid_tile(c.x, c.y + 1) and _solid_tile(c.x - 1, c.y) and _solid_tile(c.x + 1, c.y):
+			var dt := Woolly.tex("sbutton" if h < 3 else "patch%d" % (h - 3))
+			var ds := dt.get_size() * Woolly.PX * 0.95
+			ci.draw_texture_rect(dt, Rect2(Vector2(c.x * TILE + 8, c.y * TILE + 8) - ds / 2.0, ds), false, Color(0.94, 0.92, 0.92))
+	var bottom := Woolly.tex("fl_%s_bottom" % theme)
+	var side_l := Woolly.tex("fl_%s_side" % theme)
+	var side_r := Woolly.tex("fl_%s_sider" % theme)
+	for c in cells:
+		if not _solid_tile(c.x, c.y + 1):
+			ci.draw_texture_rect_region(bottom, Rect2(c.x * TILE, c.y * TILE + 10.6, 16.05, 9.6), Rect2((c.x % 16) * 112, 0, 112, bottom.get_height()))
+		if not _solid_tile(c.x - 1, c.y):
+			ci.draw_texture_rect_region(side_l, Rect2(c.x * TILE - 4.8, c.y * TILE, 12, 16.05), Rect2(0, (c.y % 4) * 112, 84, 112))
+		if not _solid_tile(c.x + 1, c.y):
+			ci.draw_texture_rect_region(side_r, Rect2(c.x * TILE + 8.8, c.y * TILE, 12, 16.05), Rect2(0, (c.y % 4) * 112, 84, 112))
+	var top := Woolly.tex("fl_%s_top" % theme)
+	var cap := Woolly.tex("fl_%s_cap" % theme)
+	var th := top.get_height()
+	for c in cells:
+		if _solid_tile(c.x, c.y - 1):
+			continue
+		var y: float = c.y * TILE - 9.6
+		var l := _solid_tile(c.x - 1, c.y)
+		var rr := _solid_tile(c.x + 1, c.y)
+		if l and rr:
+			ci.draw_texture_rect_region(top, Rect2(c.x * TILE, y, 16.05, 25.6), Rect2((c.x % 16) * 112, 0, 112, th))
+		elif rr:
+			ci.draw_texture_rect_region(cap, Rect2(c.x * TILE - 8, y, 24.05, 25.6), Rect2(0, 0, 168, th))
+		elif l:
+			ci.draw_texture_rect_region(cap, Rect2(c.x * TILE, y, 24, 25.6), Rect2(168, 0, 168, th))
+		else:
+			ci.draw_texture_rect_region(cap, Rect2(c.x * TILE - 8, y, 16.05, 25.6), Rect2(0, 0, 112, th))
+			ci.draw_texture_rect_region(cap, Rect2(c.x * TILE + 8, y, 16, 25.6), Rect2(224, 0, 112, th))
+
+
 func _draw_tiles() -> void:
 	_world_draw.texture_filter = Woolly.LINEAR
-	if knit_level:
-		for w in Woolly.Data.WORLD:
-			_world_draw.draw_texture_rect(Woolly.tex(w[0]), Rect2(w[1], w[2], w[3], w[4]), false)
-	else:
-		_draw_trees()
-		var mid := Woolly.tex("kit_%s_mid" % theme)
-		var cap := Woolly.tex("kit_%s_cap" % theme)
-		var one := Woolly.tex("kit_%s_one" % theme)
-		var ledge := Woolly.tex("kit_%s_ledge" % theme)
-		for cell in _cells:
-			var x: int = cell.x
-			var y: int = cell.y
-			var l := _solid_tile(x - 1, y)
-			var rr := _solid_tile(x + 1, y)
-			var at := Vector2(x * TILE, y * TILE)
-			var d := 0
-			while _solid_tile(x, y - d - 1) and d < 40:
-				d += 1
-			if d == 0 and not _solid_tile(x, y + 1):
-				var lh := ledge.get_height() / 7.0
-				if l or rr:
-					var c := (1 + x % 3) if l and rr else (0 if rr else 4)
-					_world_draw.draw_texture_rect_region(ledge, Rect2(at.x, at.y - 6.4, 16.05, lh), Rect2(c * 112, 0, 112, ledge.get_height()))
-				else:
-					_world_draw.draw_texture_rect_region(ledge, Rect2(at.x, at.y - 6.4, 8.05, lh), Rect2(0, 0, 56, ledge.get_height()))
-					_world_draw.draw_texture_rect_region(ledge, Rect2(at.x + 8, at.y - 6.4, 8, lh), Rect2(504, 0, 56, ledge.get_height()))
-				continue
-			var t := mid if l and rr else (one if not l and not rr else cap)
-			var col := x % 16 if t == mid else (0 if t == one or rr else 1)
-			if d == 0:
-				_world_draw.draw_texture_rect_region(t, Rect2(at.x, at.y - 8, 16.05, 24.05), Rect2(col * 112, 56, 112, 168))
-			else:
-				_world_draw.draw_texture_rect_region(t, Rect2(at.x, at.y, 16.05, 16.05), Rect2(col * 112, (2 + (d - 1) % 3) * 112, 112, 112))
+	_draw_trees()
+	_draw_cells(_world_draw, _cells)
+	var ledge := Woolly.tex("fl_%s_ledge" % theme)
+	var lh := ledge.get_height()
+	for c in _ledges:
+		var l := _ledges.has(c - Vector2i(1, 0))
+		var rr := _ledges.has(c + Vector2i(1, 0))
+		var i: int = (1 + c.x % 3) if l and rr else (0 if rr else 4)
+		_world_draw.draw_texture_rect_region(ledge, Rect2(c.x * TILE, c.y * TILE - 6.4, 16.05, lh / 7.0), Rect2(i * 112, 0, 112, lh))
 	var bt := Woolly.tex("block")
 	for cell in _blocks:
 		_world_draw.draw_texture_rect(bt, Rect2(cell.x * TILE - 2.4, cell.y * TILE - 2.4, 20.8, 20.8), false)
@@ -1652,33 +1830,55 @@ func _draw_tiles() -> void:
 func _draw_trees() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 100 + current_level
-	var next := 3
-	for x in level_w:
-		if x < next or x < 2 or x > level_w - 3:
-			continue
-		var y := -1
-		for yy in range(level_h / TILE - 1, 0, -1):
-			if _solid_tile(x, yy) and not _solid_tile(x, yy - 1):
-				y = yy
-				break
-		if y < 0 or not _solid_tile(x, y + 1) or not _solid_tile(x - 1, y) or not _solid_tile(x + 1, y):
-			continue
-		var foot := Vector2(x * TILE + 8, y * TILE + 1)
-		if rng.randf() < 0.72:
-			Woolly.draw_prop(_world_draw, "tree_" + theme, foot, rng.randf_range(0.85, 1.12), Color(0.90, 0.92, 0.95))
-			next = x + rng.randi_range(7, 13)
-		else:
-			Woolly.draw_prop(_world_draw, "yarnball", foot, rng.randf_range(1.0, 1.7), [Color.WHITE, Color(0.55, 0.9, 2.2), Color(1.1, 2.6, 0.9)][rng.randi() % 3])
-			next = x + rng.randi_range(4, 7)
+	for y in range(3, level_h / TILE):
+		var next := 1
+		for x in range(1, level_w - 1):
+			if x < next or not _cells.has(Vector2i(x, y)) or _solid_tile(x, y - 1) or not _solid_tile(x - 1, y) or not _solid_tile(x + 1, y):
+				continue
+			var room := 0
+			while room < 7 and y - room - 1 >= 0 and not _solid_tile(x, y - room - 1) and not _solid_tile(x - 1, y - room - 1) and not _solid_tile(x + 1, y - room - 1):
+				room += 1
+			var foot := Vector2(x * TILE + 8, y * TILE + 1)
+			if room >= 3 and rng.randf() < 0.6:
+				Woolly.draw_prop(_world_draw, "tree_" + theme, foot, minf(room / 5.6, 1.0) * rng.randf_range(0.85, 1.0), Color(0.86, 0.90, 0.95))
+				next = x + rng.randi_range(6, 11)
+			elif rng.randf() < 0.3:
+				Woolly.draw_prop(_world_draw, "yarnball", foot, rng.randf_range(0.8, 1.2), [Color.WHITE, Color(0.45, 0.9, 1.6), Color(1.1, 2.2, 0.8)][rng.randi() % 3])
+				next = x + rng.randi_range(4, 8)
 
 
 ## Flowers, hazards and the finish sign: redrawn each frame so they sway and flicker.
 func _draw_deco() -> void:
 	var cam_x := _camera.position.x
+	for k in _springs:
+		if _springs[k] == k:
+			var sq: float = _spring_t.get(k, 0.0) / 0.35
+			var w := 1.0 + 0.30 * sin(sq * PI * 3.0) * sq
+			var pt := Woolly.tex("pillow")
+			var ps := pt.get_size() * Woolly.PX * Vector2(w, 1.0 / w)
+			_deco.draw_texture_rect(pt, Rect2(k.x * TILE + 16 - ps.x / 2.0, k.y * TILE + 17.0 - ps.y, ps.x, ps.y), false)
+	for f in _flags:
+		var on: bool = checkpoint.get("pos", Vector2.INF) == f
+		Woolly.draw_prop(_deco, "flag", f, 1.25, Color.WHITE if on else Color(0.72, 0.72, 0.78), sin(_time * 2.4) * (0.06 if on else 0.02))
+	if _gate != Vector2.INF:
+		var n := heart_count()
+		var open_ := n == 3
+		var glow := 0.5 + 0.5 * sin(_time * 4.0)
+		var c := Color(0.27, 0.16, 0.38) if not open_ else Color(1.0, 0.86, 0.45).lerp(Color(1.0, 0.62, 0.80), glow)
+		_deco.draw_circle(_gate + Vector2(0, -19.5), 9.5, c, true, -1.0, true)
+		_deco.draw_rect(Rect2(_gate + Vector2(-9.5, -19.5), Vector2(19, 19.5)), c)
+		if open_:
+			for k in 6:
+				var a := _time * 1.5 + k * TAU / 6.0
+				_deco.draw_circle(_gate + Vector2(cos(a) * 6.0, -15.0 + sin(a) * 9.0), 1.0 + glow * 0.5, Color(1, 1, 1, 0.9), true, -1.0, true)
+		Woolly.draw_prop(_deco, "arch", _gate, 1.0)
+		for k in 3:
+			var hs := 7.5 + (glow if open_ else 0.0)
+			_deco.draw_texture_rect(Woolly.tex("heart"), Rect2(_gate + Vector2([-6.5, 6.5, 0.0][k] - hs / 2.0, [-21.0, -21.0, -11.0][k] - hs / 2.0), Vector2(hs, hs)), false, Color.WHITE if k < n else Color(0.12, 0.05, 0.18, 0.75))
 	for entry in _tiles:
 		var cell: Vector2i = entry[0]
 		var t: int = entry[1]
-		if t == T_GRASS or t == T_DIRT or t == T_BLOCK or absf(cell.x * TILE - cam_x) > 180.0:
+		if t == T_GRASS or t == T_DIRT or t == T_BLOCK or absf(cell.x * TILE - cam_x) > 200.0 or absf(cell.y * TILE - _camera.position.y) > 260.0:
 			continue
 		var foot := Vector2(cell.x * TILE + 8, (cell.y + 1) * TILE)
 		var ph := cell.x * 1.7 + cell.y * 2.3
@@ -1690,8 +1890,7 @@ func _draw_deco() -> void:
 			T_SPIKES:
 				Woolly.draw_prop(_deco, "spikes", foot, 1.0)
 			T_SIGN:
-				if not knit_level:
-					Woolly.draw_prop(_deco, "sign", foot, 1.2, Color.WHITE, sin(_time * 1.5) * 0.03)
+				Woolly.draw_prop(_deco, "sign", foot, 1.2, Color.WHITE, sin(_time * 1.5) * 0.03)
 			T_FIREWALL:
 				var top := not _fire_walls.has(cell - Vector2i(0, 1))
 				if top and not _solid_tile(cell.x, cell.y - 1):
@@ -1712,6 +1911,10 @@ func _draw_hud() -> void:
 	_hud.texture_filter = Woolly.LINEAR
 	_hud.draw_texture_rect_region(Woolly.tex("bone"), Rect2(1 - ui_dx, 0.5, 17, 17), Rect2(0, 0, 96, 96))
 	PixelFont.draw_text(_hud, "x%d" % bones, Vector2(18 - ui_dx, 5.5), Color.WHITE, true, 9)
+	if bonus == "" and current_level < MAIN_COUNT:
+		var hm: int = hearts.get(current_level, 0)
+		for k in 3:
+			_hud.draw_texture_rect(Woolly.tex("heart"), Rect2(44 + k * 13 - ui_dx, 2.5, 13, 13), false, Color.WHITE if hm >> k & 1 else Color(0.05, 0.02, 0.10, 0.42))
 	_icon(_hud, "sound" if sound_on else "mute", Rect2(142 + ui_dx, 1.5, 16, 16))
 	_icon(_hud, "pause", Rect2(122 + ui_dx, 1.5, 16, 16))
 	if _build_label_t > 0.0:

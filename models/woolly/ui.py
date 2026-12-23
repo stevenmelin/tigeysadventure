@@ -62,9 +62,9 @@ def wmap(which):
         for j in range(5): X, Y_ = W(42+j*4, 33+(j % 2)*8); level.K.cord([(X-.2, Y_, H(X, Y_)+.08), (X, Y_, H(X, Y_)+.13), (X+.2, Y_, H(X, Y_)+.08)], .035, CR)
         X, Y_ = W(146, 30); z = H(X, Y_); level.K.knit(tube([(X, Y_+.5, z), (X, Y_+.5, z+.5), (X, Y_+.5, z+.95)], [(0, .75), (1, .16)], [(0, .75), (1, .16)], nu=60), 40, None, lambda u, w, v: np.where((np.asarray(v) > .72)[..., None], lin("#ff8a2a"), lin("#6b4350"))*1.)
     finish("map", 60000, .03); shoot(f"/tmp/ui_{which}.png"); print("DONE", which, flush=True)
-def walk():
+def walk(whos=("tigey", "tangle", "dozey", "dino")):
     sprites.PXU, sprites.SZ = 68, 240
-    for who in ("tigey", "tangle", "dozey", "dino"):
+    for who in whos:
         fn = getattr(cast2 if hasattr(cast2, who) and who not in ("tigey", "froggy") else cast, who)
         for d, rot in (("front", 0), ("side", 70), ("back", 180)):
             for f in range(4): sprites.one(f"/tmp/sp/map_{who}_{d}_{f}.png", fn, run(f*3, 12, .12), rot, 20)

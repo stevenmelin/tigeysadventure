@@ -56,14 +56,22 @@ jobs:
             exit 1
           fi
           grep -q "AUTOTEST PASS" autotest.log
-          timeout 120 godot --headless -- --level=7 --bot 2>&1 | tee bot.log   # the knitted level must be finishable
-          if grep -E "SCRIPT ERROR|Parse Error|WOOLLY BOT FAIL" bot.log; then exit 1; fi
-          grep -q "WOOLLY BOT PASS" bot.log
-          for l in 0 1 2 3 4 5 6; do   # every knitted level must load and run without engine errors
+          for l in $(seq 0 11); do   # every level must load and run without engine errors
             timeout 60 godot --headless -- --level=$l --smoke 2>&1 | tee smoke.log
-            if grep -E "SCRIPT ERROR|Parse Error|ERROR:.*(woolly|Invalid|missing)" smoke.log; then exit 1; fi
+            if grep -E "SCRIPT ERROR|Parse Error|ERROR:.*(woolly|Invalid|missing|null)" smoke.log; then exit 1; fi
             grep -q "TOUR DONE" smoke.log
           done
+
+      - name: Every level is finishable (solver, then every jump replayed in the real game)
+        run: |
+          set -euo pipefail
+          pip install -q numpy
+          gcc -O2 -shared -fPIC -o /tmp/solve.so tools/levels/solve.c -lm
+          python3 tools/levels/levels.py
+          git diff --exit-code scripts/levels.gd || { echo "::error::scripts/levels.gd is out of date - run tools/levels/levels.py"; exit 1; }
+          seq 0 11 | xargs -P 4 -I{} sh -c 'timeout 300 godot --headless --fixed-fps 60 -- --level={} --replay > replay{}.log 2>&1 || true'
+          grep -h -E "REPLAY|jump " replay*.log
+          test "$(cat replay*.log | grep -c 'REPLAY PASS')" = 12
 
       - name: Export web build
         run: |
