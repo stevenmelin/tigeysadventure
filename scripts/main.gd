@@ -119,9 +119,10 @@ const LEVEL := [
 ## Levels 0-6 = the two worlds, 7-11 = secret levels behind the heart gates, 12 = the little test level above.
 const LEVELS: Array = Levels.ALL
 const MAIN_COUNT := 7
-const LEVEL_COUNT := 12
-const TEST_LEVEL := 12
-const TEST_META := {"name": "TEST", "weather": "jungle", "theme": "ember", "tint": "", "bonus": "", "rows": LEVEL, "arena_col": ARENA_COL}
+const LEVEL_COUNT := 13
+const PARK := 12              # TREEHOUSE PARK: open from the start, no hearts to find
+const TEST_LEVEL := 13
+const TEST_META := {"name": "TEST", "weather": "jungle", "theme": "ember", "tint": "", "bonus": "", "decor": [], "rows": LEVEL, "arena_col": ARENA_COL}
 const SECRET_OF := {0: 7, 1: 8, 2: 9, 3: 10, 5: 11}      # level -> the secret level its heart gate opens
 const STARTERS := ["tigey", "ellie"]                      # everybody else is found in the secret levels
 
@@ -166,6 +167,8 @@ var test_invuln := false
 var jessica_free := false
 var weather := "jungle"
 var woolly := true           # the whole game is knitted now
+var _decor: Array = []       # playground pieces and toys from the kids' drawings: [name, column, row above the ground line, size]
+var _swings: Array = []      # [body, pivot, phase, seat sprite]
 var bonus := ""              # secret level: who waits at the sign
 var tint := ""
 var theme := "jungle"        # yarn colours: jungle, rain, snow, pond, ember
@@ -272,6 +275,7 @@ func _ready() -> void:
 	pond = weather == "pond"
 	theme = meta.theme
 	bonus = meta.bonus
+	_decor = meta.decor
 	tint = meta.tint
 	Woolly.keep_theme(theme, _team() + ["bunny", "pinky"] + (["teddy", "quackers", "jessica"] if meta.arena_col >= 0 else []))
 	get_viewport().snap_2d_transforms_to_pixel = false
@@ -299,11 +303,11 @@ func _ready() -> void:
 		overlay.open("title")
 		play_music(MUSIC_WORLD_CLEAR, true, 1.0)   # title theme: Play Time
 	if not boss_checkpoint:
-		_show_banner(meta.name, "A SECRET FRIEND IS HERE..." if bonus != "" and not is_friend(bonus) else ("FIND 3 STUFFING HEARTS" if bonus == "" else "WELCOME BACK"), 3.0)
+		_show_banner(meta.name, "A SECRET FRIEND IS HERE..." if bonus != "" and not is_friend(bonus) else ("COME AND PLAY!" if current_level == PARK else ("FIND 3 STUFFING HEARTS" if bonus == "" else "WELCOME BACK")), 3.0)
 	if build_id != "" and not _panel.visible:
 		_build_label_t = 5.0
 	var dev := false
-	for a in ["--tour", "--menus", "--smoke", "--replay", "--overview", "--moves", "--flags", "--slots"]:
+	for a in ["--tour", "--menus", "--smoke", "--replay", "--overview", "--moves", "--flags", "--slots", "--board"]:
 		dev = dev or a in OS.get_cmdline_user_args()
 	if dev:
 		var bot: Node = load("res://scripts/shots.gd").new()
@@ -315,7 +319,16 @@ func _ready() -> void:
 		add_child(t)
 
 
+## A player (not a toy) won the board game.
+func board_won() -> void:
+	bones += 3
+	save_progress()
+	_hud.queue_redraw()
+
+
 func is_level_unlocked(idx: int) -> bool:
+	if idx == PARK:
+		return true
 	if idx >= MAIN_COUNT:
 		return secrets.has(idx)
 	if idx == 0 or idx == 5:   # PLAYTEST: World 2 open without beating World 1
@@ -489,6 +502,8 @@ func _parse_level(rows: Array, arena_col: int) -> void:
 					_add_wall(Rect2(x * TILE, y * TILE, TILE, TILE))
 				"Y":
 					_spots.append(foot)
+				"w":
+					_spawn_swing(foot)
 				"%":
 					_false[cell] = true
 				"U":
@@ -596,6 +611,11 @@ func _parse_level(rows: Array, arena_col: int) -> void:
 	_add_wall(Rect2(-TILE, -VIEW.y, TILE, level_h + VIEW.y * 2))
 	_add_wall(Rect2(level_w * TILE, -VIEW.y, TILE, level_h + VIEW.y * 2))
 
+	if not _decor.is_empty():
+		_park = Node2D.new()
+		_park.z_index = -1
+		_park.draw.connect(_draw_park)
+		add_child(_park)
 	_world_draw = Node2D.new()
 	_world_draw.draw.connect(_draw_tiles)
 	add_child(_world_draw)
@@ -1248,7 +1268,7 @@ func _load_progress() -> void:
 	if not selected_long in HeroScript.LONG_RANGE or not is_friend(selected_long):
 		selected_long = "ellie"
 	for i in LEVEL_COUNT:
-		if cfg.get_value("world1", "cleared_%d" % i, false) and (i < MAIN_COUNT or cfg.get_value("secrets", "level_%d" % i, false)):
+		if cfg.get_value("world1", "cleared_%d" % i, false) and (i < MAIN_COUNT or i == PARK or cfg.get_value("secrets", "level_%d" % i, false)):
 			cleared_levels[i] = true
 	for id in UPGRADE_IDS:
 		if cfg.get_value("upgrades", id, false):
@@ -1563,10 +1583,11 @@ func on_finish_sign_reached() -> void:
 		_meet_friend()
 		return
 	play_sfx("win")
-	var left_ := 3 - heart_count()
-	_show_banner("LEVEL CLEAR!", "NEXT STAGE UNLOCKED!" if left_ == 0 else ("%d HEART%s STILL HIDDEN" % [left_, "" if left_ == 1 else "S"]), 4.0)
+	var left_ := 0 if current_level == PARK else 3 - heart_count()
+	_show_banner("LEVEL CLEAR!", "WHAT A DAY AT THE PARK!" if current_level == PARK else "NEXT STAGE UNLOCKED!" if left_ == 0 else ("%d HEART%s STILL HIDDEN" % [left_, "" if left_ == 1 else "S"]), 4.0)
 	_after(3.2, func():
-		current_level = mini(current_level + 1, MAIN_COUNT - 1)
+		if current_level != PARK:
+			current_level = mini(current_level + 1, MAIN_COUNT - 1)
 		overlay.open("map"))
 
 
@@ -1709,6 +1730,8 @@ func _physics_process(_delta: float) -> void:
 		if not break_block_at(Vector2(pr.position.x + 2.0, hero.head_y() - 3.0)):
 			break_block_at(Vector2(pr.end.x - 2.0, hero.head_y() - 3.0))
 	_help_lonely_hero(_delta)
+	if not _decor.is_empty():
+		_use_slides()
 	_update_toys(_delta, pr)
 	if _gate != Vector2.INF and heart_count() == 3 and absf(hero.position.x - _gate.x) < 7.0 and absf(hero.position.y - _gate.y) < 10.0:
 		_enter_gate()
@@ -1771,7 +1794,84 @@ func _update_toys(delta: float, pr: Rect2) -> void:
 		_front.modulate.a = _front_a
 
 
+var _park: Node2D = null
+var rows_h: int:
+	get: return level_h / TILE
+const BoardToys := preload("res://scripts/board.gd").TOYS
+const ROPE := 64.0
+
+
+## A playground swing: the seat is a platform that really swings.
+func _spawn_swing(at: Vector2) -> void:
+	var b := _add_one_way(Rect2(at + Vector2(-15, ROPE), Vector2(30, 4)), true)
+	var s := Sprite2D.new()
+	Woolly.prop(s, "bd_seat")
+	s.scale = Vector2.ONE * 34.0 / s.texture.get_width()
+	s.position = Vector2(15, 3)
+	s.z_index = 1
+	b.add_child(s)
+	_swings.append([b, at, at.x * 0.012, s])
+
+
+func _swing_angle(s: Array) -> float:
+	return 0.62 * sin(_cloud_t * 1.9 + s[2])
+
+
+## Playground slides: [name, top and bottom of the chute from the middle of the piece, in px at size 1]
+const SLIDES := {"slide": [Vector2(3.6, -19.0), Vector2(-13.0, 0.0)], "treehouse": [Vector2(-7.7, -20.0), Vector2(-25.0, 0.0)]}
+
+
+func _use_slides() -> void:
+	for d in _decor:
+		if not SLIDES.has(d[0]) or not hero.is_on_floor():
+			continue
+		var foot := Vector2(d[1] * TILE, (rows_h - d[2]) * TILE)
+		var top: Vector2 = foot + SLIDES[d[0]][0] * float(d[3])
+		if absf(hero.position.x - top.x) < 26.0 and absf(hero.position.y - top.y) < 16.0:
+			hint_once("slide", "WHEE, A SLIDE!", "PRESS DOWN")
+			if hero.crouching:
+				hero.ride_slide(hero.position, foot + SLIDES[d[0]][1] * float(d[3]))
+
+
+## The big pieces behind everything (they never move, so drawn once).
+func _draw_park() -> void:
+	_park.texture_filter = Woolly.LINEAR
+	for d in _decor:
+		if BoardToys.has(d[0]):
+			continue
+		var t := Woolly.tex("bd_" + d[0])
+		var s := t.get_size() * (16.0 / 1.37 / (260.0 if d[0] == "swingframe" else 135.0)) * float(d[3])
+		_park.draw_texture_rect(t, Rect2(d[1] * TILE - s.x / 2.0, (rows_h - d[2]) * TILE + 2.0 - s.y, s.x, s.y), false, Color(0.93, 0.95, 1.0))
+
+
+## The toys from the drawings stand around and cheer. In every other level one of them waits at the first flag.
+func _draw_toys() -> void:
+	for s in _swings:
+		var p: Vector2 = s[1]
+		var seat: Vector2 = s[0].position + Vector2(15, 2)
+		for k in [-12.0, 12.0]:
+			_deco.draw_line(p + Vector2(k * 0.8, 0), seat + Vector2(k, 0), Color(0.55, 0.42, 0.30), 2.0, true)
+			_deco.draw_line(p + Vector2(k * 0.8, 0), seat + Vector2(k, 0), Color(1.0, 0.94, 0.80), 1.1, true)
+	for d in _decor:
+		if BoardToys.has(d[0]):
+			_draw_toy_friend(d[0], Vector2(d[1] * TILE, (rows_h - d[2]) * TILE), 23.0 * float(d[3]))
+	if _decor.is_empty() and current_level < LEVEL_COUNT and not _flags.is_empty():
+		_draw_toy_friend(BoardToys.keys()[current_level % BoardToys.size()], _flags[0] + Vector2(-13, 0), 19.0)
+
+
+func _draw_toy_friend(who: String, foot: Vector2, h: float) -> void:
+	var t := Woolly.tex("bd_" + who)
+	var happy := clampf(1.6 - hero.position.distance_to(foot) / 50.0, 0.0, 1.0)      # jumps for joy when you come close
+	var sq := 1.0 + 0.03 * sin(_time * 4.0 + foot.x)
+	var s := Vector2(h * t.get_width() / t.get_height() / sq, h * sq)
+	_deco.draw_texture_rect(t, Rect2(foot.x - s.x / 2.0, foot.y - s.y - happy * absf(sin(_time * 7.0)) * 5.0, s.x, s.y), false)
+
+
 func _move_clouds() -> void:
+	for s in _swings:
+		var a := _swing_angle(s)
+		s[0].position = s[1] + Vector2(sin(a), cos(a)) * ROPE + Vector2(-15, -2)
+		s[3].rotation = -a * 0.35
 	for c in _clouds:
 		var k := sin(_cloud_t * 0.85 + c[3])
 		c[0].position = c[1] + (Vector2(48.0 * k, 0) if c[2] == "M" else Vector2(0, 48.0 * k))
@@ -2174,7 +2274,10 @@ func _draw_trees() -> void:
 			while room < 7 and y - room - 1 >= 0 and not _solid_tile(x, y - room - 1) and not _solid_tile(x - 1, y - room - 1) and not _solid_tile(x + 1, y - room - 1):
 				room += 1
 			var foot := Vector2(x * TILE + 8, y * TILE + 1)
-			if room >= 3 and rng.randf() < 0.6:
+			var free_ := true      # no trees in front of the playground
+			for d in _decor:
+				free_ = free_ and (BoardToys.has(d[0]) or absf(d[1] - x) > 6.5)
+			if room >= 3 and rng.randf() < 0.6 and free_:
 				Woolly.draw_prop(_world_draw, "tree_" + theme, foot, minf(room / 5.6, 1.0) * rng.randf_range(0.85, 1.0), Color(0.86, 0.90, 0.95))
 				next = x + rng.randi_range(6, 11)
 			elif rng.randf() < 0.3:
@@ -2185,6 +2288,7 @@ func _draw_trees() -> void:
 ## Flowers, hazards and the finish sign: redrawn each frame so they sway and flicker.
 func _draw_deco() -> void:
 	var cam_x := _camera.position.x
+	_draw_toys()
 	for k in _springs:
 		if _springs[k] == k:
 			var sq: float = _spring_t.get(k, 0.0) / 0.35

@@ -248,6 +248,18 @@ func _throw_buddy() -> void:
 	main.throw_buddy(follower(), position + Vector2(0, -STAND_H), facing, bot_up if bot_x != null else Input.is_action_pressed("move_up"))
 
 
+## Whee: down a playground slide.
+func ride_slide(from: Vector2, to: Vector2) -> void:
+	if not leap.is_empty() or waiting or dead:
+		return
+	stacked = false
+	_drop_carried()
+	_set_crouch(false)
+	_attack_t = -1.0
+	leap = {"from": from, "to": to, "t": 0.0, "time": 0.85, "arc": -5.0}
+	main.play_sfx("glide")
+
+
 func join_buddy(at: Vector2) -> void:
 	waiting = false
 	leap = {"from": position, "to": at, "t": 0.0}
@@ -256,9 +268,9 @@ func join_buddy(at: Vector2) -> void:
 
 
 func _update_leap(delta: float) -> void:
-	leap.t += delta / 0.42
+	leap.t += delta / float(leap.get("time", 0.42))
 	var k := minf(leap.t, 1.0)
-	var top: float = maxf(16.0, 26.0 - absf(leap.to.y - leap.from.y) * 0.1)
+	var top: float = leap.arc if leap.has("arc") else maxf(16.0, 26.0 - absf(leap.to.y - leap.from.y) * 0.1)
 	position = leap.from.lerp(leap.to, k) - Vector2(0, sin(k * PI) * top)
 	facing = 1 if leap.to.x >= leap.from.x else -1
 	velocity = Vector2(facing * 60.0, -120.0 if k < 0.5 else 80.0)

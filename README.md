@@ -56,6 +56,12 @@ Phone upright: picture on top, buttons below. Sideways: the picture fills the wh
 
 **Buddy throws and crawling are required:** every main level has a high ledge with a yellow Y sign (throw the buddy up, the hero follows) and a log to crawl under. `tools/levels/levels.py` proves that no main level can be finished without both.
 
+**Five save files:** title screen or pause menu > FILE. Friends, hearts, levels, bones and the checkpoint belong to the file.
+
+**The board game** (title screen or pause menu): three boards made from kids' drawings, 1 to 4 players on one phone or against the toys. Tap the wheel to spin. `scripts/board.gd` holds the boards and the rules; the toys are sculpted in `models/woolly/board.py`.
+
+**Treehouse Park** (world map, 1-P): a playground level from the same drawings, with swings you can ride and slides (press Down at the top).
+
 ## What's in the demo
 - **Tigey + Ellie (Donkey Kong Country style):** the one you control leads and the other follows. Getting hit knocks the leader away and the follower takes over. Get hit with only one left and it's game over. Swap any time with SWAP.
 - **Tigey** punches: short range, and smashes rocks. **Ellie** spits water at long range, and she lifts small rocks with her trunk (press B next to one), then throws them at enemies. They shatter and drop their bones. Boulders are too heavy for her.

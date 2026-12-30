@@ -14,7 +14,7 @@ concurrency:
 
 env:
   GODOT_VERSION: "4.3"
-  BUILD_VERSION: "1.4"
+  BUILD_VERSION: "1.5"
 
 jobs:
   build:
@@ -56,7 +56,7 @@ jobs:
             exit 1
           fi
           grep -q "AUTOTEST PASS" autotest.log
-          for l in $(seq 0 11); do   # every level must load and run without engine errors
+          for l in $(seq 0 12); do   # every level must load and run without engine errors
             timeout 60 godot --headless -- --level=$l --smoke 2>&1 | tee smoke.log
             if grep -E "SCRIPT ERROR|Parse Error|ERROR:.*(woolly|Invalid|missing|null)" smoke.log; then exit 1; fi
             grep -q "TOUR DONE" smoke.log
@@ -65,7 +65,9 @@ jobs:
           grep -q "MOVES PASS" moves.log
           timeout 60 godot --headless -- --level=0 --slots 2>&1 | tee slots.log   # five save files
           grep -q "SLOTS PASS" slots.log
-          for l in 0 1 2 3 4 5 6 7 8 9 10 11; do   # every checkpoint: walk off it both ways, and it is saved on the phone
+          timeout 90 godot --headless -- --level=0 --board 2>&1 | tee board.log   # board game: every board, 40 games
+          grep -q "BOARD PASS" board.log
+          for l in 0 1 2 3 4 5 6 7 8 9 10 11 12; do   # every checkpoint: walk off it both ways, and it is saved on the phone
             timeout 90 godot --headless --fixed-fps 60 -- --level=$l --flags 2>&1 | tee flags.log
             grep -q "FLAGS PASS" flags.log
           done
@@ -77,9 +79,9 @@ jobs:
           gcc -O2 -shared -fPIC -o /tmp/solve.so tools/levels/solve.c -lm
           python3 tools/levels/levels.py
           git diff --exit-code scripts/levels.gd || { echo "::error::scripts/levels.gd is out of date - run tools/levels/levels.py"; exit 1; }
-          seq 0 11 | xargs -P 4 -I{} sh -c 'timeout 300 godot --headless --fixed-fps 60 -- --level={} --replay > replay{}.log 2>&1 || true'
+          seq 0 12 | xargs -P 4 -I{} sh -c 'timeout 300 godot --headless --fixed-fps 60 -- --level={} --replay > replay{}.log 2>&1 || true'
           grep -h -E "REPLAY|jump " replay*.log
-          test "$(cat replay*.log | grep -c 'REPLAY PASS')" = 12
+          test "$(cat replay*.log | grep -c 'REPLAY PASS')" = 13
 
       - name: Export web build
         run: |

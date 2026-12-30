@@ -9,6 +9,7 @@ extends Node2D
 const PixelFont := preload("res://scripts/pixel_font.gd")
 const HeroScript := preload("res://scripts/player.gd")
 const Woolly := preload("res://scripts/woolly.gd")
+const BoardScript := preload("res://scripts/board.gd")
 
 # Order MUST match SHOP_ICONS in tools/make_art.py (icon frame = index)
 const ITEMS := [
@@ -19,9 +20,9 @@ const ITEMS := [
 const CARD_Y := [22, 56, 90]
 const CARD_H := 30
 const CLOSE_RECT := Rect2(126, 125, 28, 14)
-const MENU := ["RESUME", "WORLD MAP", "BONE SHOP", "CHANGE FILE", "SOUND", "RESTART LEVEL"]
-const MENU_Y := 28
-const MENU_H := 14
+const MENU := ["RESUME", "WORLD MAP", "BONE SHOP", "BOARD GAME", "CHANGE FILE", "SOUND", "RESTART LEVEL"]
+const MENU_Y := 26
+const MENU_H := 12
 const START_RECT := Rect2(42, 122, 76, 18)
 const PLAY_RECT := Rect2(102, 121, 54, 19)
 
@@ -38,15 +39,18 @@ const MAP_NODES := [
 	{"idx": 8, "code": "1-B", "name": "PILLOW FORT", "pos": Vector2(76, 36), "boss": false, "from": 1},
 	{"idx": 9, "code": "1-C", "name": "LEAFY DROP", "pos": Vector2(104, 100), "boss": false, "from": 2},
 	{"idx": 10, "code": "1-D", "name": "BUTTON CAVERN", "pos": Vector2(142, 78), "boss": false, "from": 3},
+	{"idx": 12, "code": "1-P", "name": "TREEHOUSE PARK", "pos": Vector2(20, 44), "boss": false, "from": 0},
 	{"idx": 11, "code": "2-A", "name": "MOONLIT LILIES", "pos": Vector2(72, 104), "boss": false, "from": 5},
 ]
 
 var main: Node
-var mode := "none"     # none / title / files / select / map / pause / shop
+var mode := "none"     # none / title / files / board / select / map / pause / shop
 var _sel := 0
 var _armed := -1
 ## Start Screen: CONTINUE keeps cleared levels / bones / upgrades; NEW GAME wipes them (press twice if a save exists).
-const TITLE_BTNS := [Rect2(5, 118, 48, 16), Rect2(56, 118, 48, 16), Rect2(107, 118, 48, 16)]   # Continue, New Game, Files
+const TITLE_BTNS := [Rect2(7, 113, 71, 12), Rect2(82, 113, 71, 12), Rect2(7, 127, 71, 12), Rect2(82, 127, 71, 12)]   # Continue, New Game, Files, Board game
+var _board: Node2D
+var _board_from := "title"
 const FILE_Y := 19
 const FILE_STEP := 21
 const BUDDY_ORDER := ["tigey", "ellie", "tangle", "dozey", "pan", "dino", "froggy"]      # cells of ui_buddies.png
@@ -54,6 +58,25 @@ var _files: Array = []
 var _files_from := "title"
 const HUDDLE := [["dozey", 20, 108, false, 1.45], ["pan", 60, 107, false, 1.42], ["froggy", 100, 107, true, 1.42], ["dino", 141, 108, true, 1.45],
 	["tangle", 40, 109.5, false, 1.50], ["tigey", 80, 110, false, 1.62], ["ellie", 121, 109.5, true, 1.50]]
+
+
+func _open_board(from: String) -> void:
+	_board_from = from
+	mode = "board"
+	_msg = ""
+	if from == "pause":
+		main.pause_music(false)
+	_board.open()
+	queue_redraw()
+
+
+func _board_closed() -> void:
+	mode = _board_from
+	_sel = 3 if mode == "title" else MENU.find("BOARD GAME")
+	_opened_t = 0.25
+	if mode == "pause":
+		main.pause_music(true)
+	queue_redraw()
 
 
 func _open_files(from: String) -> void:
@@ -91,6 +114,10 @@ func _title_choose(i: int) -> void:
 		main.play_sfx("swap")
 		_open_files("title")
 		return
+	if i == 3:
+		main.play_sfx("swap")
+		_open_board("title")
+		return
 	if i == 1 and (main.cleared_levels.size() > 0 or main.hearts.size() > 0 or main.friends.size() > 0) and _armed != 1:
 		_armed = 1
 		_flash("PRESS AGAIN: ERASE FILE %d?" % main.slot)
@@ -120,6 +147,10 @@ var _map_idx := 0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
+	_board = BoardScript.new()
+	_board.main = main
+	add_child(_board)
+	_board.closed.connect(_board_closed)
 
 
 func open(m: String) -> void:
@@ -202,7 +233,7 @@ func _prev() -> bool:
 
 func _process(delta: float) -> void:
 	main._sync_buttons()
-	if mode == "none":
+	if mode == "none" or mode == "board":
 		return
 	_opened_t = maxf(_opened_t - delta, 0.0)
 	if mode == "map":
@@ -218,7 +249,7 @@ func _process(delta: float) -> void:
 		return
 	if mode == "title":
 		if _next() or _prev():
-			_sel = posmod(_sel + (1 if _next() else -1), 3)
+			_sel = posmod(_sel + (1 if _next() else -1), 4)
 			_armed = -1
 			main.play_sfx("swap")
 			queue_redraw()
@@ -307,8 +338,11 @@ func _input(event: InputEvent) -> void:
 		return      # the phone's button panel: let the D-pad drive the menus
 	at.x -= main.ui_dx
 	get_viewport().set_input_as_handled()
+	if mode == "board":
+		_board.tap(at)
+		return
 	if mode == "title":
-		for i in 3:
+		for i in 4:
 			if TITLE_BTNS[i].has_point(at):
 				_sel = i
 				_title_choose(i)
@@ -395,6 +429,8 @@ func _menu_pick(i: int, _touch: bool) -> void:
 			_msg = ""
 			main.pause_music(false)
 			queue_redraw()
+		"BOARD GAME":
+			_open_board("pause")
 		"CHANGE FILE":
 			_open_files("pause")
 		"SOUND":
@@ -481,7 +517,7 @@ func _scene(ground_y: float) -> void:
 
 
 func _draw() -> void:
-	if mode == "none":
+	if mode == "none" or mode == "board":
 		return
 	texture_filter = Woolly.LINEAR
 	var h: float = main.VIEW.y
@@ -512,14 +548,14 @@ func _draw_title() -> void:
 	var w := 124.0 * (1.0 + 0.012 * sin(_t() * 1.8))
 	var lh := w * logo.get_height() / logo.get_width()
 	draw_texture_rect(logo, Rect2(80 - w / 2.0, 31 - lh / 2.0, w, lh), false)
-	var labels := ["CONTINUE", "NEW GAME", "FILE %d" % main.slot]
-	for i in 3:
-		_btn(TITLE_BTNS[i], labels[i], i == _sel, [F_BLUE, F_RED, F_PLUM][i], 7)
+	var labels := ["CONTINUE", "NEW GAME", "FILE %d" % main.slot, "BOARD GAME"]
+	for i in 4:
+		_btn(TITLE_BTNS[i], labels[i], i == _sel, [F_BLUE, F_RED, F_PLUM, Color(0.86, 0.50, 0.16)][i], 8)
 	if _msg != "":
 		Woolly.panel(self, Rect2(20, 58, 120, 14), F_RED)
 		PixelFont.draw_centered(self, _msg, 80, 62.3, Color.WHITE, 7)
 	if main.build_id != "":
-		PixelFont.draw_text(self, main.build_id + ("  RESTARTED AT " + main.crash_note if main.crash_note != "" else ""), Vector2(3 - main.ui_dx, 137.5), Color(1, 1, 1, 0.7), true, 4)
+		PixelFont.draw_text(self, main.build_id + ("  RESTARTED AT " + main.crash_note if main.crash_note != "" else ""), Vector2(3 - main.ui_dx, 139.8), Color(1, 1, 1, 0.7), true, 4)
 
 
 ## Five save files, one for each player: number, friends found, levels cleared, hearts.
@@ -642,7 +678,7 @@ func _draw_map() -> void:
 	_btn(Rect2(112, 2, 44, 14), "WORLD 2" if wcur == "1" else "WORLD 1", false, F_BLUE)
 	Woolly.panel(self, Rect2(4, 121, 92, 19), F_PLUM)
 	PixelFont.draw_centered(self, _msg if _msg != "" else cur.name, 50, 125, GOLD if _msg != "" or open_ else DIM, 7 if _msg == "" else 6)
-	PixelFont.draw_centered(self, "LOCKED" if not open_ else ("BOSS LEVEL" if cur.boss else ("CLEARED" if main.cleared_levels.has(cur.idx) else ("SECRET LEVEL" if cur.has("from") else "NEW!"))), 50, 132.5, CREAM, 5)
+	PixelFont.draw_centered(self, "LOCKED" if not open_ else ("BOSS LEVEL" if cur.boss else ("CLEARED" if main.cleared_levels.has(cur.idx) else (("PLAYGROUND" if cur.idx == main.PARK else "SECRET LEVEL") if cur.has("from") else "NEW!"))), 50, 132.5, CREAM, 5)
 	_btn(PLAY_RECT, "PLAY!", open_, F_GRAY, 10)
 
 

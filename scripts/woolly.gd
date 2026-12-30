@@ -26,7 +26,7 @@ static func keep_theme(theme: String, toys: Array) -> void:
 			if th != theme and n.contains("_" + th):
 				_cache.erase(n)
 				break
-		if n.begins_with("ui_map") or n == "ui_logo" or (Data.CHARS.has(n) and not n in toys):   # toys that play again stay loaded
+		if n.begins_with("bd_") or n.begins_with("ui_map") or n == "ui_logo" or (Data.CHARS.has(n) and not n in toys):   # toys that play again stay loaded
 			_cache.erase(n)
 
 

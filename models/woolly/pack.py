@@ -64,6 +64,10 @@ def poses():   # small sheets (idle + cheer) for the title and buddy screens: a 
         for i, f in enumerate(fr): o[i//6*H:(i//6+1)*H, i%6*W:(i%6+1)*W] = im[f//d["cols"]*H:(f//d["cols"]+1)*H, f%d["cols"]*W:(f%d["cols"]+1)*W]
         assert len(fr) <= 24; cv2.imwrite(f"{OUT}/pose_{w}.png", o); data["pose_"+w] = dict(d, cols=6, rows=4, anims={"idle": [0, n0], "cheer": [n0, len(fr)-n0]})
 poses()
+def board():   # board game toys, pictures and playground (board.py), cropped so that feet touch the bottom edge
+    for f in sorted(glob.glob("/tmp/bd_*.png")):
+        n = os.path.basename(f)[:-4]; im = rd(f); ys, xs = np.where(im[..., 3] > 10); im = im[max(ys.min()-3, 0):ys.max()+3, max(xs.min()-3, 0):xs.max()+4].copy(); save(n, im)
+board()
 def buddies():   # one small picture of every hero, side by side, for the save files screen
     o = np.zeros((128, 7*128, 4), np.uint8)
     for i, w in enumerate(("tigey", "ellie", "tangle", "dozey", "pan", "dino", "froggy")):

@@ -24,6 +24,8 @@ func _ready() -> void:
 		_replay()
 	elif "--moves" in args:
 		_moves()
+	elif "--board" in args:
+		_board_test()
 	elif "--slots" in args:
 		_slots()
 	elif "--flags" in args:
@@ -242,6 +244,30 @@ func _flags() -> void:
 		if not main.resume.get("boss", false) or not main._arena_locked:
 			bad += 1
 			print("  boss checkpoint not saved: %s" % main.resume)
+	if main.current_level == main.PARK:      # both slides carry you down, the swings carry you along
+		for d in main._decor:
+			if main.SLIDES.has(d[0]):
+				var foot := Vector2(d[1] * 16.0, (main.rows_h - d[2]) * 16.0)
+				_put(foot + main.SLIDES[d[0]][0] * float(d[3]) + Vector2(4, -12))
+				h.velocity = Vector2.ZERO
+				await _wait(0.7)
+				var from: Vector2 = h.position
+				Input.action_press("move_down")
+				await _wait(0.3)
+				Input.action_release("move_down")
+				await _snap_if("park_" + d[0])
+				await _wait(1.2)
+				if h.position.y < foot.y - 6.0 or h.position.x > from.x - 20.0:
+					bad += 1
+					print("  %s: from %s to %s" % [d[0], from, h.position])
+		var sw: Array = main._swings[0]
+		_put(sw[0].position + Vector2(15, -4))
+		h.velocity = Vector2.ZERO
+		await _wait(1.0)
+		await _snap_if("park_swing")
+		if absf(h.position.x - sw[0].position.x - 15.0) > 14.0 or absf(h.position.y - sw[0].position.y) > 5.0:
+			bad += 1
+			print("  fell off the swing: hero %s seat %s" % [h.position, sw[0].position])
 	print("FLAGS PASS level %d" % main.current_level if bad == 0 and h == main.hero else "FLAGS FAIL level %d" % main.current_level)
 	if not "--hang" in OS.get_cmdline_user_args():
 		_quit()
@@ -433,6 +459,81 @@ func _slots() -> void:
 	await _wait(0.6)
 	await _snap_if("files")
 	print("SLOTS PASS" if ok else "SLOTS FAIL")
+	_quit()
+
+
+## The board game: pictures of every screen, then 40 games by the toys on every board. Each one must end, and not take for ever.
+func _board_test() -> void:
+	var ov: Node2D = main.overlay
+	ov.open("title")
+	await _wait(0.4)
+	ov._open_board("title")
+	var g: Node2D = ov._board
+	await _wait(0.6)
+	await _snap_if("board_pick")
+	g.seats = [{"who": "tigey", "role": "PLAYER"}, {"who": "batty", "role": "PLAYER"}, {"who": "ghosty", "role": "TOY"}, {"who": "hatty", "role": "TOY"}]
+	g._pick_board(0)
+	await _wait(0.5)
+	await _snap_if("board_players")
+	var ok := true
+	for b in g.BOARDS.size():
+		var d: Dictionary = g.BOARDS[b]
+		if d.path.size() != d.kinds.size():
+			ok = false
+			print("  board %d: %d spaces but %d kinds" % [b, d.path.size(), d.kinds.size()])
+		for k in d.kinds:
+			if k != "" and not g.RULES.has(k):
+				ok = false
+				print("  board %d: no rule for '%s'" % [b, k])
+		g.fast = false
+		g.board = b
+		g.start()
+		for i in g.pawns.size():
+			g.pawns[i].at = [3, 6, 6, 10][i]
+			g.pawns[i].pos = g._space(g.pawns[i].at)
+		await _wait(0.5)
+		await _snap_if("board_%d" % b)
+		var bones: int = main.bones
+		g.spin()      # one real turn with the real speed
+		await _wait(4.6)
+		await _snap_if("board_%d_words" % b)
+		g.fast = true
+		var most := 0
+		var wins := 0
+		for n in 40:
+			g.start()
+			for p in g.pawns:
+				p.role = "TOY"
+			if n == 0:
+				g.pawns[0].role = "PLAYER"
+			var turns := 0
+			for f in 20000:
+				if g.state == "over":
+					break
+				if g.state == "ready":
+					turns += 1
+					g.spin()
+				g._t += 5.0
+				g._play()
+			if g.state != "over":
+				ok = false
+				print("  board %d: game %d never ends" % [b, n])
+			most = maxi(most, turns)
+			wins += int(g.winner >= 0)
+		await _wait(0.2)
+		await _snap_if("board_%d_over" % b)
+		print("BOARD %d: %d of 40 games finished, longest %d turns, bones %d -> %d" % [b, wins, most, bones, main.bones])
+	var had: int = main.bones
+	g.fast = false
+	g.start()
+	g.pawns[0].role = "PLAYER"
+	g.pawns[0].at = g._last() - 1
+	g.spin()
+	await _wait(3.4)
+	ok = _check("a player wins 3 bones", g.state == "over" and main.bones == had + 3) and ok
+	g.leave()
+	ok = _check("back at the title", ov.mode == "title") and ok
+	print("BOARD PASS" if ok else "BOARD FAIL")
 	_quit()
 
 
