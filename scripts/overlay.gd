@@ -19,9 +19,9 @@ const ITEMS := [
 const CARD_Y := [22, 56, 90]
 const CARD_H := 30
 const CLOSE_RECT := Rect2(126, 125, 28, 14)
-const MENU := ["RESUME", "WORLD MAP", "BONE SHOP", "SOUND", "RESTART LEVEL"]
-const MENU_Y := 32
-const MENU_H := 16
+const MENU := ["RESUME", "WORLD MAP", "BONE SHOP", "CHANGE FILE", "SOUND", "RESTART LEVEL"]
+const MENU_Y := 28
+const MENU_H := 14
 const START_RECT := Rect2(42, 122, 76, 18)
 const PLAY_RECT := Rect2(102, 121, 54, 19)
 
@@ -42,19 +42,58 @@ const MAP_NODES := [
 ]
 
 var main: Node
-var mode := "none"     # none / title / select / map / pause / shop
+var mode := "none"     # none / title / files / select / map / pause / shop
 var _sel := 0
 var _armed := -1
 ## Start Screen: CONTINUE keeps cleared levels / bones / upgrades; NEW GAME wipes them (press twice if a save exists).
-const TITLE_BTNS := [Rect2(14, 118, 64, 16), Rect2(82, 118, 64, 16)]   # Continue, New Game
+const TITLE_BTNS := [Rect2(5, 118, 48, 16), Rect2(56, 118, 48, 16), Rect2(107, 118, 48, 16)]   # Continue, New Game, Files
+const FILE_Y := 19
+const FILE_STEP := 21
+const BUDDY_ORDER := ["tigey", "ellie", "tangle", "dozey", "pan", "dino", "froggy"]      # cells of ui_buddies.png
+var _files: Array = []
+var _files_from := "title"
 const HUDDLE := [["dozey", 20, 108, false, 1.45], ["pan", 60, 107, false, 1.42], ["froggy", 100, 107, true, 1.42], ["dino", 141, 108, true, 1.45],
 	["tangle", 40, 109.5, false, 1.50], ["tigey", 80, 110, false, 1.62], ["ellie", 121, 109.5, true, 1.50]]
 
 
+func _open_files(from: String) -> void:
+	_files_from = from
+	if from == "pause":
+		main.save_progress()
+	_files = [{}]
+	for n in range(1, main.SLOTS + 1):
+		_files.append(main.slot_info(n))
+	mode = "files"
+	_sel = main.slot - 1
+	_armed = -1
+	_msg = ""
+	_opened_t = 0.2
+	queue_redraw()
+
+
+func _files_back() -> void:
+	mode = _files_from
+	_sel = 2 if mode == "title" else MENU.find("CHANGE FILE")
+	_opened_t = 0.2
+	queue_redraw()
+
+
+func _pick_file(i: int) -> void:
+	main.play_sfx("buddy_join")
+	if i + 1 == main.slot:
+		_files_back()
+	else:
+		main.use_slot(i + 1)
+
+
 func _title_choose(i: int) -> void:
-	if i == 1 and (main.cleared_levels.size() > 0 or main.hearts.size() > 0) and _armed != 1:
+	if i == 2:
+		main.play_sfx("swap")
+		_open_files("title")
+		return
+	if i == 1 and (main.cleared_levels.size() > 0 or main.hearts.size() > 0 or main.friends.size() > 0) and _armed != 1:
 		_armed = 1
-		_flash("PRESS AGAIN: ERASE SAVE?")
+		_flash("PRESS AGAIN: ERASE FILE %d?" % main.slot)
 		queue_redraw()
 		return
 	if i == 1:
@@ -179,12 +218,21 @@ func _process(delta: float) -> void:
 		return
 	if mode == "title":
 		if _next() or _prev():
-			_sel = posmod(_sel + (1 if _next() else -1), 2)
+			_sel = posmod(_sel + (1 if _next() else -1), 3)
 			_armed = -1
 			main.play_sfx("swap")
 			queue_redraw()
 		elif Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("attack") or Input.is_action_just_pressed("pause"):
 			_title_choose(_sel)
+		return
+	if mode == "files":
+		if _next() or _prev():
+			_select(posmod(_sel + (1 if _next() else -1), main.SLOTS))
+			main.play_sfx("swap")
+		elif Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("pause"):
+			_pick_file(_sel)
+		elif Input.is_action_just_pressed("attack"):
+			_files_back()
 		return
 	if mode == "select":
 		if Input.is_action_just_pressed("move_right"):
@@ -260,11 +308,19 @@ func _input(event: InputEvent) -> void:
 	at.x -= main.ui_dx
 	get_viewport().set_input_as_handled()
 	if mode == "title":
-		for i in 2:
+		for i in 3:
 			if TITLE_BTNS[i].has_point(at):
 				_sel = i
 				_title_choose(i)
 				return
+		return
+	if mode == "files":
+		for i in main.SLOTS:
+			if Rect2(4, FILE_Y + i * FILE_STEP, 152, FILE_STEP).has_point(at):
+				_pick_file(i)
+				return
+		if Rect2(110, 124, 50, 20).has_point(at):
+			_files_back()
 		return
 	if mode == "select":
 		for i in HeroScript.SHORT_RANGE.size():
@@ -302,7 +358,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if mode == "pause":
 		for i in MENU.size():
-			if Rect2(24, MENU_Y + i * (MENU_H + 3), 112, MENU_H).has_point(at):
+			if Rect2(24, MENU_Y - 1 + i * (MENU_H + 3), 112, MENU_H + 3).has_point(at):
 				_select(i)
 				_menu_pick(i, true)
 				return
@@ -339,6 +395,8 @@ func _menu_pick(i: int, _touch: bool) -> void:
 			_msg = ""
 			main.pause_music(false)
 			queue_redraw()
+		"CHANGE FILE":
+			_open_files("pause")
 		"SOUND":
 			main.toggle_sound()
 			queue_redraw()
@@ -434,6 +492,7 @@ func _draw() -> void:
 	match mode:
 		"title": _draw_title()
 		"select": _draw_select()
+		"files": _draw_files()
 		"map": _draw_map()
 		"pause": _draw_pause()
 		"shop": _draw_shop()
@@ -453,14 +512,40 @@ func _draw_title() -> void:
 	var w := 124.0 * (1.0 + 0.012 * sin(_t() * 1.8))
 	var lh := w * logo.get_height() / logo.get_width()
 	draw_texture_rect(logo, Rect2(80 - w / 2.0, 31 - lh / 2.0, w, lh), false)
-	var labels := ["CONTINUE", "NEW GAME"]
-	for i in 2:
-		_btn(TITLE_BTNS[i], labels[i], i == _sel, [F_BLUE, F_RED][i], 8)
+	var labels := ["CONTINUE", "NEW GAME", "FILE %d" % main.slot]
+	for i in 3:
+		_btn(TITLE_BTNS[i], labels[i], i == _sel, [F_BLUE, F_RED, F_PLUM][i], 7)
 	if _msg != "":
 		Woolly.panel(self, Rect2(20, 58, 120, 14), F_RED)
 		PixelFont.draw_centered(self, _msg, 80, 62.3, Color.WHITE, 7)
 	if main.build_id != "":
 		PixelFont.draw_text(self, main.build_id + ("  RESTARTED AT " + main.crash_note if main.crash_note != "" else ""), Vector2(3 - main.ui_dx, 137.5), Color(1, 1, 1, 0.7), true, 4)
+
+
+## Five save files, one for each player: number, friends found, levels cleared, hearts.
+func _draw_files() -> void:
+	Woolly.panel(self, Rect2(34, 2, 92, 14), F_RED)
+	PixelFont.draw_centered(self, "WHO IS PLAYING?", 80, 6.0, Color.WHITE, 8)
+	var sheet := Woolly.tex("ui_buddies")
+	for i in main.SLOTS:
+		var r := Rect2(5, FILE_Y + i * FILE_STEP, 150, FILE_STEP - 3)
+		var on: bool = i == _sel
+		var mid := r.get_center().y
+		Woolly.panel(self, r.grow(0.8) if on else r, F_GREEN if on else (F_BLUE if i + 1 == main.slot else F_PLUM), GOLD if on else Color(CREAM, 0.6))
+		PixelFont.draw_text(self, "FILE %d" % (i + 1), Vector2(11, mid - 3.2), GOLD if i + 1 == main.slot else Color.WHITE, true, 8)
+		var info: Dictionary = _files[i + 1]
+		if info.is_empty():
+			PixelFont.draw_centered(self, "EMPTY - NEW PLAYER", 98, mid - 2.6, CREAM, 6)
+			continue
+		for k in BUDDY_ORDER.size():
+			draw_texture_rect_region(sheet, Rect2(41 + k * 10.5, mid - 7.5, 15, 15), Rect2(k * 128, 0, 128, 128), Color.WHITE if BUDDY_ORDER[k] in info.friends else SHADE)
+		var hs := 8.0
+		draw_texture_rect(Woolly.tex("flag"), Rect2(121, mid - 8.6, hs, hs), false)
+		draw_texture_rect(Woolly.tex("heart"), Rect2(121, mid + 0.4, hs, hs), false)
+		PixelFont.draw_text(self, "%d/%d" % [info.cleared, main.LEVEL_COUNT], Vector2(131, mid - 7.0), CREAM, true, 6)
+		PixelFont.draw_text(self, "%d" % info.hearts, Vector2(131, mid + 1.6), CREAM, true, 6)
+	_btn(Rect2(116, 127, 38, 13), "BACK", false, F_GRAY, 7)
+	PixelFont.draw_text(self, "EACH FILE KEEPS ITS OWN FRIENDS", Vector2(7, 131), CREAM, true, 5)
 
 
 func _card(r: Rect2, cid: String, on: bool, row_on: bool) -> void:
@@ -562,8 +647,8 @@ func _draw_map() -> void:
 
 
 func _draw_pause() -> void:
-	Woolly.panel(self, Rect2(16, 8, 128, 122), F_PLUM)
-	PixelFont.draw_centered(self, "PAUSED", 80, 16, GOLD, 12)
+	Woolly.panel(self, Rect2(16, 6, 128, 125), F_PLUM)
+	PixelFont.draw_centered(self, "PAUSED - FILE %d" % main.slot, 80, 14, GOLD, 10)
 	for i in MENU.size():
 		var y: float = MENU_Y + i * (MENU_H + 3)
 		var label: String = MENU[i]

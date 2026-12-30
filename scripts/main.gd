@@ -78,7 +78,8 @@ const MUSIC_WORLD_CLEAR := preload("res://audio/music/world_select_play_time.ogg
 const MUSIC_DB := -7.0
 const SPEAKER_RECT := Rect2(140, 1, 18, 16)
 const PAUSE_RECT := Rect2(120, 1, 19, 16)
-const SETTINGS_PATH := "user://settings.cfg"
+const SETTINGS_PATH := "user://settings.cfg"      # sound, and which save file is in use
+const SLOTS := 5                                    # save files, one per player: user://save_1.cfg ...
 const SHOP_RECT := Rect2(0, 0, 38, 15)
 const UPGRADE_IDS := ["zap", "flame", "shield"]
 const SFX_VOICES := 8
@@ -141,6 +142,7 @@ const INPUT_KEYS := {
 static var boss_checkpoint := false
 static var selected_short := "tigey"
 static var selected_long := "ellie"
+static var slot := 1             # save file in use
 static var title_shown := false
 static var current_level := 0
 static var cleared_levels := {}
@@ -301,7 +303,7 @@ func _ready() -> void:
 	if build_id != "" and not _panel.visible:
 		_build_label_t = 5.0
 	var dev := false
-	for a in ["--tour", "--menus", "--smoke", "--replay", "--overview", "--moves", "--flags"]:
+	for a in ["--tour", "--menus", "--smoke", "--replay", "--overview", "--moves", "--flags", "--slots"]:
 		dev = dev or a in OS.get_cmdline_user_args()
 	if dev:
 		var bot: Node = load("res://scripts/shots.gd").new()
@@ -327,22 +329,15 @@ func is_friend(who: String) -> bool:
 
 func heart_count(idx := -1) -> int:
 	var m: int = hearts.get(current_level if idx < 0 else idx, 0)
+	return heart_bits(m)
+
+
+func heart_bits(m: int) -> int:
 	return (m & 1) + (m >> 1 & 1) + (m >> 2 & 1)
 
 
 func new_game() -> void:
-	resume = {}
-	cleared_levels.clear()
-	hearts.clear()
-	secrets.clear()
-	friends.clear()
-	checkpoint = {}
-	selected_short = "tigey"
-	selected_long = "ellie"
-	upgrades.clear()
-	bones = 0
-	current_level = 0
-	boss_checkpoint = false
+	_clear_progress()
 	save_progress()
 
 
@@ -697,15 +692,19 @@ func _add_one_way(r: Rect2, moving := false) -> PhysicsBody2D:
 	return body
 
 
+const CLOUD_W := 72.0
+
+
 ## Cotton cloud you can ride: "M" drifts sideways, "N" floats up and down (3 tiles each way).
 func _spawn_cloud(at: Vector2, c: String) -> void:
-	var b := _add_one_way(Rect2(at - Vector2(24, 0), Vector2(48, 4)), true)
+	var b := _add_one_way(Rect2(at - Vector2(CLOUD_W / 2.0, 0), Vector2(CLOUD_W, 4)), true)
 	var s := Sprite2D.new()
 	Woolly.prop(s, "cloudplat")
-	s.position = Vector2(24, 4.2)
+	s.scale *= CLOUD_W / 48.0      # drawn 48 px wide
+	s.position = Vector2(CLOUD_W / 2.0, 4.2 + (CLOUD_W / 48.0 - 1.0) * 5.0)
 	s.z_index = 1
 	b.add_child(s)
-	_clouds.append([b, at - Vector2(24, 0), c, at.x * 0.13, s])
+	_clouds.append([b, at - Vector2(CLOUD_W / 2.0, 0), c, at.x * 0.13, s])
 
 
 func _spawn_heart(foot: Vector2, col: int) -> void:
@@ -1156,15 +1155,81 @@ func _build_audio() -> void:
 		_voices.append(p)
 
 
-func _load_progress() -> void:
+func slot_path(n: int) -> String:
+	return "user://save_%d.cfg" % n
+
+
+## Empty when the file is not there yet; anything else that goes wrong is reported.
+func _read_cfg(path: String) -> ConfigFile:
 	var cfg := ConfigFile.new()
-	var err := cfg.load(SETTINGS_PATH)
-	if err == ERR_FILE_NOT_FOUND:
-		return
+	if FileAccess.file_exists(path):
+		var err := cfg.load(path)
+		if err != OK:
+			push_error("Could not read %s (error %d) - starting with defaults" % [path, err])
+	return cfg
+
+
+## What the FILES screen shows: {} for an unused file, else {friends: [...], cleared: n, hearts: n}
+func slot_info(n: int) -> Dictionary:
+	if not FileAccess.file_exists(slot_path(n)):
+		return {}
+	var cfg := _read_cfg(slot_path(n))
+	var info := {"friends": STARTERS.duplicate(), "cleared": 0, "hearts": 0}
+	for who in HeroScript.SHORT_RANGE + HeroScript.LONG_RANGE:
+		if cfg.get_value("friends", who, false):
+			info.friends.append(who)
+	for i in LEVEL_COUNT:
+		info.cleared += 1 if cfg.get_value("world1", "cleared_%d" % i, false) else 0
+		info.hearts += heart_bits(int(cfg.get_value("hearts", "level_%d" % i, 0)))
+	return info
+
+
+func _clear_progress() -> void:
+	resume = {}
+	cleared_levels.clear()
+	hearts.clear()
+	secrets.clear()
+	friends.clear()
+	checkpoint = {}
+	selected_short = "tigey"
+	selected_long = "ellie"
+	upgrades.clear()
+	bones = 0
+	current_level = 0
+	boss_checkpoint = false
+
+
+## Change to another save file: everything (friends, hearts, levels, bones, checkpoint) belongs to the file. Back to the title.
+func use_slot(n: int) -> void:
+	if FileAccess.file_exists(slot_path(slot)) or n == slot:
+		save_progress()
+	_clear_progress()
+	slot = n
+	_save_settings()
+	_load_progress()
+	title_shown = false
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
+func _save_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("audio", "sound_on", sound_on)
+	cfg.set_value("saves", "slot", slot)
+	var err := cfg.save(SETTINGS_PATH)
 	if err != OK:
-		push_error("Could not read %s (error %d) - starting with defaults" % [SETTINGS_PATH, err])
-		return
-	sound_on = cfg.get_value("audio", "sound_on", true)
+		push_error("Could not save %s (error %d)" % [SETTINGS_PATH, err])
+
+
+func _load_progress() -> void:
+	var set_ := _read_cfg(SETTINGS_PATH)
+	sound_on = set_.get_value("audio", "sound_on", true)
+	slot = clampi(int(set_.get_value("saves", "slot", 1)), 1, SLOTS)
+	if set_.has_section("progress") and not FileAccess.file_exists(slot_path(1)):      # the one save from before there were files becomes FILE 1
+		var err := set_.save(slot_path(1))
+		if err != OK:
+			push_error("Could not move the old save to %s (error %d)" % [slot_path(1), err])
+	var cfg := _read_cfg(slot_path(slot))
 	bones = int(cfg.get_value("progress", "bones", 0))
 	selected_short = str(cfg.get_value("progress", "selected_short", "tigey"))
 	selected_long = str(cfg.get_value("progress", "selected_long", "ellie"))
@@ -1192,7 +1257,6 @@ func _load_progress() -> void:
 
 func save_progress() -> void:
 	var cfg := ConfigFile.new()
-	cfg.set_value("audio", "sound_on", sound_on)
 	cfg.set_value("progress", "bones", bones)
 	cfg.set_value("progress", "selected_short", selected_short)
 	cfg.set_value("progress", "selected_long", selected_long)
@@ -1206,9 +1270,9 @@ func save_progress() -> void:
 	for id in UPGRADE_IDS:
 		cfg.set_value("upgrades", id, upgrades.has(id))
 	cfg.set_value("run", "resume", resume)
-	var err := cfg.save(SETTINGS_PATH)
+	var err := cfg.save(slot_path(slot))
 	if err != OK:
-		push_error("Could not save %s (error %d)" % [SETTINGS_PATH, err])
+		push_error("Could not save %s (error %d)" % [slot_path(slot), err])
 
 
 func wipe_run() -> void:
@@ -1294,7 +1358,7 @@ func toggle_sound() -> void:
 	_toggle_cooldown = 0.3
 	sound_on = not sound_on
 	AudioServer.set_bus_mute(0, not sound_on)
-	save_progress()
+	_save_settings()
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("window.tigeyUnlockAudio && window.tigeyUnlockAudio()", true)
 	_hud.queue_redraw()
@@ -1995,12 +2059,12 @@ func _draw_clouds() -> void:
 	_bg_clouds.texture_filter = Woolly.LINEAR
 	var sw := (VIEW.x + ui_dx * 2.0) / CAM_ZOOM
 	var col: Color = {"rain": Color(0.70, 0.75, 0.84), "ember": Color(1.0, 0.86, 0.78), "cloud": Color(1, 0.96, 0.99)}.get(theme, Color.WHITE)
-	var span := sw + 130.0
+	var span := sw + 180.0
 	for i in 8:
 		var t := Woolly.tex("cloud%d" % (i % 3))
-		var k: float = [0.95, 0.62, 0.78, 0.5][i % 4]
+		var k: float = [1.35, 0.9, 1.1, 0.75][i % 4]
 		var size := t.get_size() * Woolly.PX * k
-		var x := fposmod(i * 71.0 + _time * (2.0 + k * 3.0) - _bg_clouds.position.x * (0.06 + 0.10 * k), span) - 65.0
+		var x := fposmod(i * 71.0 + _time * (2.0 + k * 3.0) - _bg_clouds.position.x * (0.06 + 0.10 * k), span) - 90.0
 		_bg_clouds.draw_texture_rect(t, Rect2(Vector2(x, 8.0 + fposmod(i * 37.0, 74.0)) - size / 2.0, size), false, col)
 
 

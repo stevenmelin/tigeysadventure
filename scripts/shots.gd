@@ -24,6 +24,8 @@ func _ready() -> void:
 		_replay()
 	elif "--moves" in args:
 		_moves()
+	elif "--slots" in args:
+		_slots()
 	elif "--flags" in args:
 		_flags()
 	elif "--smoke" in args:
@@ -386,6 +388,57 @@ func _firm(p: Array) -> bool:
 		if main._cells.has(c) or main._under.has(c) or main._ledges.has(c) or main._springs.has(c) or main._blocks.has(c):
 			return true
 	return false
+
+
+## Save files: each one keeps its own friends, hearts and checkpoint; the old single save becomes FILE 1.
+func _slots() -> void:
+	var ok := true
+	for n in range(1, main.SLOTS + 1):
+		if FileAccess.file_exists(main.slot_path(n)):
+			DirAccess.remove_absolute(main.slot_path(n))
+	var old := ConfigFile.new()      # a save from before there were files
+	old.set_value("audio", "sound_on", true)
+	old.set_value("progress", "bones", 7)
+	old.set_value("friends", "dozey", true)
+	old.set_value("hearts", "level_0", 7)
+	old.set_value("world1", "cleared_0", true)
+	old.save(main.SETTINGS_PATH)
+	main._clear_progress()
+	main._load_progress()
+	ok = _check("old save becomes file 1", main.slot == 1 and main.bones == 7 and main.is_friend("dozey") and FileAccess.file_exists(main.slot_path(1))) and ok
+	main.save_progress()
+	main._clear_progress()      # what use_slot(3) does, without leaving this scene
+	main.slot = 3
+	main._save_settings()
+	main._load_progress()
+	ok = _check("file 3 starts empty", main.slot == 3 and main.bones == 0 and not main.is_friend("dozey") and main.slot_info(3).is_empty()) and ok
+	main.friends["pan"] = true
+	main.resume = {"level": 2, "x": 72.0, "y": 720.0}
+	main.save_progress()
+	main._clear_progress()
+	main.slot = 1
+	main._save_settings()
+	main._load_progress()
+	ok = _check("file 1 is untouched", main.is_friend("dozey") and not main.is_friend("pan") and main.resume.is_empty() and main.bones == 7) and ok
+	var i1: Dictionary = main.slot_info(1)
+	var i3: Dictionary = main.slot_info(3)
+	ok = _check("the files screen", i1.hearts == 3 and i1.cleared == 1 and "dozey" in i1.friends and "pan" in i3.friends and main.slot_info(5).is_empty()) and ok
+	main._clear_progress()
+	main.slot = 3
+	main._save_settings()
+	main._load_progress()
+	ok = _check("file 3 keeps its checkpoint", int(main.resume.get("level", -1)) == 2 and main.is_friend("pan")) and ok
+	main.overlay.open("title")
+	main.overlay._open_files("title")
+	await _wait(0.6)
+	await _snap_if("files")
+	print("SLOTS PASS" if ok else "SLOTS FAIL")
+	_quit()
+
+
+func _check(what: String, good: bool) -> bool:
+	print("SLOTS %s: %s" % [what, "ok" if good else "FAILED"])
+	return good
 
 
 func _menus() -> void:
