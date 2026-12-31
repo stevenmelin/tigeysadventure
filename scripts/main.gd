@@ -79,6 +79,7 @@ const MUSIC_DB := -7.0
 const SPEAKER_RECT := Rect2(140, 1, 18, 16)
 const PAUSE_RECT := Rect2(120, 1, 19, 16)
 const SETTINGS_PATH := "user://settings.cfg"      # sound, and which save file is in use
+const NAME_MAX := 20
 const SLOTS := 5                                    # save files, one per player: user://save_1.cfg ...
 const SHOP_RECT := Rect2(0, 0, 38, 15)
 const UPGRADE_IDS := ["zap", "flame", "shield"]
@@ -143,6 +144,7 @@ const INPUT_KEYS := {
 static var boss_checkpoint := false
 static var selected_short := "tigey"
 static var selected_long := "ellie"
+static var file_name := ""        # what the player called this save file
 static var slot := 1             # save file in use
 static var title_shown := false
 static var current_level := 0
@@ -1194,7 +1196,7 @@ func slot_info(n: int) -> Dictionary:
 	if not FileAccess.file_exists(slot_path(n)):
 		return {}
 	var cfg := _read_cfg(slot_path(n))
-	var info := {"friends": STARTERS.duplicate(), "cleared": 0, "hearts": 0}
+	var info := {"name": str(cfg.get_value("file", "name", "")), "friends": STARTERS.duplicate(), "cleared": 0, "hearts": 0}
 	for who in HeroScript.SHORT_RANGE + HeroScript.LONG_RANGE:
 		if cfg.get_value("friends", who, false):
 			info.friends.append(who)
@@ -1202,6 +1204,22 @@ func slot_info(n: int) -> Dictionary:
 		info.cleared += 1 if cfg.get_value("world1", "cleared_%d" % i, false) else 0
 		info.hearts += heart_bits(int(cfg.get_value("hearts", "level_%d" % i, 0)))
 	return info
+
+
+## What to call a file on screen.
+func slot_label(n: int) -> String:
+	var called := file_name if n == slot else str(_read_cfg(slot_path(n)).get_value("file", "name", ""))
+	return called if called != "" else "FILE %d" % n
+
+
+func set_slot_name(n: int, called: String) -> void:
+	var cfg := _read_cfg(slot_path(n))
+	cfg.set_value("file", "name", called)
+	var err := cfg.save(slot_path(n))
+	if err != OK:
+		push_error("Could not save %s (error %d)" % [slot_path(n), err])
+	if n == slot:
+		file_name = called
 
 
 func _clear_progress() -> void:
@@ -1250,6 +1268,7 @@ func _load_progress() -> void:
 		if err != OK:
 			push_error("Could not move the old save to %s (error %d)" % [slot_path(1), err])
 	var cfg := _read_cfg(slot_path(slot))
+	file_name = str(cfg.get_value("file", "name", "")).left(NAME_MAX)
 	bones = int(cfg.get_value("progress", "bones", 0))
 	selected_short = str(cfg.get_value("progress", "selected_short", "tigey"))
 	selected_long = str(cfg.get_value("progress", "selected_long", "ellie"))
@@ -1277,6 +1296,7 @@ func _load_progress() -> void:
 
 func save_progress() -> void:
 	var cfg := ConfigFile.new()
+	cfg.set_value("file", "name", file_name)
 	cfg.set_value("progress", "bones", bones)
 	cfg.set_value("progress", "selected_short", selected_short)
 	cfg.set_value("progress", "selected_long", selected_long)
@@ -1385,6 +1405,8 @@ func toggle_sound() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
+		return      # the touch itself already came
 	if event is InputEventJoypadButton and event.pressed:
 		_use_pad(true)
 	elif event is InputEventScreenTouch and event.pressed:

@@ -14,7 +14,7 @@ concurrency:
 
 env:
   GODOT_VERSION: "4.3"
-  BUILD_VERSION: "1.5"
+  BUILD_VERSION: "1.6"
 
 jobs:
   build:

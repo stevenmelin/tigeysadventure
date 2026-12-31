@@ -458,6 +458,43 @@ func _slots() -> void:
 	main.overlay._open_files("title")
 	await _wait(0.6)
 	await _snap_if("files")
+	var ov: Node2D = main.overlay      # naming: tap in a name of 20 letters, no more fit, and it stays with its file
+	ov._open_name(0)
+	for c in "TIGEY KING OF PLUSH 22XX":
+		if c == " ":
+			ov._press_key(40)
+		else:
+			for row in 4:
+				if ov.KEY_ROWS[row].contains(c):
+					ov._press_key(row * 10 + ov.KEY_ROWS[row].find(c))
+	ok = _check("20 letters and no more", ov._name == "TIGEY KING OF PLUSH ") and ok
+	ov._press_key(41)
+	ov._press_key(19)
+	ov._press_key(37)
+	await _wait(0.4)
+	await _snap_if("naming")
+	ov._press_key(42)
+	ok = _check("name saved with file 1", main.slot_info(1).name == "TIGEY KING OF PLUSHT" and main.slot_info(1).hearts == 3 and main.slot_info(3).name == "") and ok
+	ov._open_name(2)
+	for k in [18, 0, 12]:
+		ov._press_key(k)
+	ov._press_key(42)
+	main.save_progress()
+	main._load_progress()
+	ok = _check("name survives playing", main.file_name == "SAM" and main.slot_info(3).name == "SAM" and "pan" in main.slot_info(3).friends) and ok
+	main.new_game()
+	ok = _check("new game keeps the name", main.slot_info(3).name == "SAM" and main.slot_info(3).friends.size() == 2) and ok
+	for ch in ov.Fluffy.CHARS:
+		ok = ok and ov.Fluffy.WIDTHS.has(ch)
+	ov._open_files("title")
+	await _wait(0.4)
+	await _snap_if("named")
+	ov._files_back()
+	await _wait(0.3)
+	await _snap_if("named_title")
+	ov.open("pause")
+	await _wait(0.4)
+	await _snap_if("named_pause")
 	print("SLOTS PASS" if ok else "SLOTS FAIL")
 	_quit()
 

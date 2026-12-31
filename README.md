@@ -56,7 +56,7 @@ Phone upright: picture on top, buttons below. Sideways: the picture fills the wh
 
 **Buddy throws and crawling are required:** every main level has a high ledge with a yellow Y sign (throw the buddy up, the hero follows) and a log to crawl under. `tools/levels/levels.py` proves that no main level can be finished without both.
 
-**Five save files:** title screen or pause menu > FILE. Friends, hearts, levels, bones and the checkpoint belong to the file.
+**Five save files:** title screen or pause menu > FILE. Friends, hearts, levels, bones and the checkpoint belong to the file. Each file can have a name of up to 20 letters, typed on the fluffy keyboard (`scripts/fluffy.gd`, letters from `models/woolly/letters.py`).
 
 **The board game** (title screen or pause menu): three boards made from kids' drawings, 1 to 4 players on one phone or against the toys. Tap the wheel to spin. `scripts/board.gd` holds the boards and the rules; the toys are sculpted in `models/woolly/board.py`.
 

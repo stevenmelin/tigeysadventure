@@ -9,6 +9,7 @@ extends Node2D
 const PixelFont := preload("res://scripts/pixel_font.gd")
 const HeroScript := preload("res://scripts/player.gd")
 const Woolly := preload("res://scripts/woolly.gd")
+const Fluffy := preload("res://scripts/fluffy.gd")
 const BoardScript := preload("res://scripts/board.gd")
 
 # Order MUST match SHOP_ICONS in tools/make_art.py (icon frame = index)
@@ -44,7 +45,7 @@ const MAP_NODES := [
 ]
 
 var main: Node
-var mode := "none"     # none / title / files / board / select / map / pause / shop
+var mode := "none"     # none / title / files / name / board / select / map / pause / shop
 var _sel := 0
 var _armed := -1
 ## Start Screen: CONTINUE keeps cleared levels / bones / upgrades; NEW GAME wipes them (press twice if a save exists).
@@ -54,6 +55,14 @@ var _board_from := "title"
 const FILE_Y := 19
 const FILE_STEP := 21
 const BUDDY_ORDER := ["tigey", "ellie", "tangle", "dozey", "pan", "dino", "froggy"]      # cells of ui_buddies.png
+const KEY_ROWS := ["ABCDEFGHIJ", "KLMNOPQRST", "UVWXYZ!?&'", "0123456789"]
+const KEY_AT := Vector2(4, 48)
+const KEY_SIZE := Vector2(15.2, 17)
+const KEY_BIG := [Rect2(4, 119, 60, 17), Rect2(67, 119, 36, 17), Rect2(106, 119, 50, 17)]      # SPACE, ERASE, DONE
+var _name := ""
+var _name_slot := 1
+var _name_new := false      # a new player is naming an empty file: DONE also starts it
+var _typed := 0.0           # a real keyboard is typing: its letters are not game buttons
 var _files: Array = []
 var _files_from := "title"
 const HUDDLE := [["dozey", 20, 108, false, 1.45], ["pan", 60, 107, false, 1.42], ["froggy", 100, 107, true, 1.42], ["dino", 141, 108, true, 1.45],
@@ -101,7 +110,86 @@ func _files_back() -> void:
 	queue_redraw()
 
 
+func _open_name(i: int) -> void:
+	_name_slot = i + 1
+	_name = _files[i + 1].get("name", "")
+	_name_new = _files[i + 1].is_empty()
+	mode = "name"
+	_sel = 0 if _name == "" else 42
+	_opened_t = 0.2
+	main.play_sfx("swap")
+	queue_redraw()
+
+
+## Keys 0..39 are the letters, then SPACE, ERASE, DONE.
+func _press_key(k: int) -> void:
+	_sel = k
+	if k == 42:
+		_name_done()
+		return
+	if k == 41:
+		main.play_sfx("clink")
+		_name = _name.left(-1)
+	else:
+		_type(" " if k == 40 else KEY_ROWS[k / 10][k % 10])
+	queue_redraw()
+
+
+func _type(c: String) -> void:
+	if _name.length() >= main.NAME_MAX or (c == " " and (_name == "" or _name.ends_with(" "))):
+		main.play_sfx("clink")
+		return
+	_name += c
+	main.play_sfx("bubble")
+	queue_redraw()
+
+
+func _name_done() -> void:
+	main.set_slot_name(_name_slot, _name.strip_edges())
+	main.play_sfx("buddy_join")
+	if _name_new and _name_slot != main.slot:
+		main.use_slot(_name_slot)
+		return
+	_open_files(_files_from)
+	_sel = _name_slot - 1
+
+
+func _move_key(dx: int, dy: int) -> void:
+	var row: int = _sel / 10 if _sel < 40 else 4
+	var col: int = _sel % 10 if _sel < 40 else [1, 5, 8][_sel - 40]
+	if dy != 0:
+		row = posmod(row + dy, 5)
+	elif row == 4:
+		col = [1, 5, 8][posmod(_sel - 40 + dx, 3)]
+	else:
+		col = posmod(col + dx, 10)
+	_sel = row * 10 + col if row < 4 else 40 + (0 if col < 4 else (1 if col < 7 else 2))
+	main.play_sfx("swap")
+	queue_redraw()
+
+
+## A real keyboard can type too (computer, or one connected to a tablet).
+func _name_key(event: InputEventKey) -> void:
+	get_viewport().set_input_as_handled()
+	if not event.pressed:
+		return
+	if event.keycode == KEY_BACKSPACE:
+		_press_key(41)
+	elif event.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+		_name_done()
+	elif event.keycode == KEY_ESCAPE:
+		_open_files(_files_from)
+	elif event.unicode >= 32:
+		_typed = 0.12
+		var c := char(event.unicode).to_upper()
+		if c == " " or Fluffy.CHARS.contains(c):
+			_type(c)
+
+
 func _pick_file(i: int) -> void:
+	if _files[i + 1].is_empty() and _files[i + 1].get("name", "") == "" and i + 1 != main.slot:
+		_open_name(i)      # new player: first, what is your name?
+		return
 	main.play_sfx("buddy_join")
 	if i + 1 == main.slot:
 		_files_back()
@@ -120,7 +208,7 @@ func _title_choose(i: int) -> void:
 		return
 	if i == 1 and (main.cleared_levels.size() > 0 or main.hearts.size() > 0 or main.friends.size() > 0) and _armed != 1:
 		_armed = 1
-		_flash("PRESS AGAIN: ERASE FILE %d?" % main.slot)
+		_flash("AGAIN: ERASE %s?" % main.slot_label(main.slot))
 		queue_redraw()
 		return
 	if i == 1:
@@ -238,7 +326,7 @@ func _process(delta: float) -> void:
 	_opened_t = maxf(_opened_t - delta, 0.0)
 	if mode == "map":
 		_update_walk(delta)
-	if mode in ["title", "select", "map"]:
+	if mode in ["title", "select", "map", "name"]:
 		queue_redraw()   # the toys keep moving
 	if _msg_t > 0.0:
 		_msg_t -= delta
@@ -256,8 +344,25 @@ func _process(delta: float) -> void:
 		elif Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("attack") or Input.is_action_just_pressed("pause"):
 			_title_choose(_sel)
 		return
+	if mode == "name":
+		_typed = maxf(_typed - delta, 0.0)
+		if _typed > 0.0:
+			return
+		var dx := int(Input.is_action_just_pressed("move_right")) - int(Input.is_action_just_pressed("move_left"))
+		var dy := int(Input.is_action_just_pressed("move_down")) - int(Input.is_action_just_pressed("move_up"))
+		if dx != 0 or dy != 0:
+			_move_key(dx, dy)
+		elif Input.is_action_just_pressed("jump"):
+			_press_key(_sel)
+		elif Input.is_action_just_pressed("attack"):
+			_press_key(41)
+		elif Input.is_action_just_pressed("pause"):
+			_name_done()
+		return
 	if mode == "files":
-		if _next() or _prev():
+		if Input.is_action_just_pressed("move_right") or Input.is_action_just_pressed("swap"):
+			_open_name(_sel)
+		elif _next() or _prev():
 			_select(posmod(_sel + (1 if _next() else -1), main.SLOTS))
 			main.play_sfx("swap")
 		elif Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("pause"):
@@ -325,6 +430,11 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if mode == "name" and event is InputEventKey and not event.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]:
+		_name_key(event)
+		return
+	if event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
+		return      # every touch also arrives as a pretend mouse click: one tap, one press
 	if mode == "none" or _opened_t > 0.0:
 		return
 	var at = null
@@ -348,8 +458,20 @@ func _input(event: InputEvent) -> void:
 				_title_choose(i)
 				return
 		return
+	if mode == "name":
+		for k in 3:
+			if KEY_BIG[k].grow(1.5).has_point(at):
+				_press_key(40 + k)
+				return
+		var c := Vector2i(((at - KEY_AT) / KEY_SIZE).floor())
+		if at.x >= KEY_AT.x and at.y >= KEY_AT.y and c.x < 10 and c.y < 4:
+			_press_key(c.y * 10 + c.x)
+		return
 	if mode == "files":
 		for i in main.SLOTS:
+			if Rect2(131, FILE_Y + i * FILE_STEP, 25, FILE_STEP).has_point(at):
+				_open_name(i)
+				return
 			if Rect2(4, FILE_Y + i * FILE_STEP, 152, FILE_STEP).has_point(at):
 				_pick_file(i)
 				return
@@ -529,6 +651,7 @@ func _draw() -> void:
 		"title": _draw_title()
 		"select": _draw_select()
 		"files": _draw_files()
+		"name": _draw_name()
 		"map": _draw_map()
 		"pause": _draw_pause()
 		"shop": _draw_shop()
@@ -550,7 +673,10 @@ func _draw_title() -> void:
 	draw_texture_rect(logo, Rect2(80 - w / 2.0, 31 - lh / 2.0, w, lh), false)
 	var labels := ["CONTINUE", "NEW GAME", "FILE %d" % main.slot, "BOARD GAME"]
 	for i in 4:
-		_btn(TITLE_BTNS[i], labels[i], i == _sel, [F_BLUE, F_RED, F_PLUM, Color(0.86, 0.50, 0.16)][i], 8)
+		var named: bool = i == 2 and main.file_name != ""
+		_btn(TITLE_BTNS[i], "" if named else labels[i], i == _sel, [F_BLUE, F_RED, F_PLUM, Color(0.86, 0.50, 0.16)][i], 8)
+		if named:
+			Fluffy.draw(self, main.file_name, TITLE_BTNS[i].get_center(), 7.0, 62.0)
 	if _msg != "":
 		Woolly.panel(self, Rect2(20, 58, 120, 14), F_RED)
 		PixelFont.draw_centered(self, _msg, 80, 62.3, Color.WHITE, 7)
@@ -568,20 +694,48 @@ func _draw_files() -> void:
 		var on: bool = i == _sel
 		var mid := r.get_center().y
 		Woolly.panel(self, r.grow(0.8) if on else r, F_GREEN if on else (F_BLUE if i + 1 == main.slot else F_PLUM), GOLD if on else Color(CREAM, 0.6))
-		PixelFont.draw_text(self, "FILE %d" % (i + 1), Vector2(11, mid - 3.2), GOLD if i + 1 == main.slot else Color.WHITE, true, 8)
 		var info: Dictionary = _files[i + 1]
+		var named: String = info.get("name", "")
+		_btn(Rect2(133, r.position.y + 2.5, 19, r.size.y - 5), "NAME", false, Color(0.86, 0.50, 0.16), 5)
 		if info.is_empty():
-			PixelFont.draw_centered(self, "EMPTY - NEW PLAYER", 98, mid - 2.6, CREAM, 6)
+			PixelFont.draw_text(self, "FILE %d" % (i + 1), Vector2(11, mid - 3.2), Color.WHITE, true, 8)
+			PixelFont.draw_centered(self, "NEW PLAYER", 92, mid - 2.6, CREAM, 6)
 			continue
+		if named != "":
+			Fluffy.draw(self, named, Vector2(10, mid - 4.3), 6.2, 98.0, 0.0)
+		else:
+			PixelFont.draw_text(self, "FILE %d" % (i + 1), Vector2(10, mid - 7.0), Color.WHITE, true, 8)
 		for k in BUDDY_ORDER.size():
-			draw_texture_rect_region(sheet, Rect2(41 + k * 10.5, mid - 7.5, 15, 15), Rect2(k * 128, 0, 128, 128), Color.WHITE if BUDDY_ORDER[k] in info.friends else SHADE)
-		var hs := 8.0
-		draw_texture_rect(Woolly.tex("flag"), Rect2(121, mid - 8.6, hs, hs), false)
-		draw_texture_rect(Woolly.tex("heart"), Rect2(121, mid + 0.4, hs, hs), false)
-		PixelFont.draw_text(self, "%d/%d" % [info.cleared, main.LEVEL_COUNT], Vector2(131, mid - 7.0), CREAM, true, 6)
-		PixelFont.draw_text(self, "%d" % info.hearts, Vector2(131, mid + 1.6), CREAM, true, 6)
+			draw_texture_rect_region(sheet, Rect2(9 + k * 10.5, mid - 0.9, 9, 9), Rect2(k * 128, 0, 128, 128), Color.WHITE if BUDDY_ORDER[k] in info.friends else SHADE)
+		draw_texture_rect(Woolly.tex("flag"), Rect2(111, mid - 8.4, 8, 8), false)
+		draw_texture_rect(Woolly.tex("heart"), Rect2(111, mid + 0.4, 8, 8), false)
+		PixelFont.draw_text(self, "%d" % info.cleared, Vector2(120.5, mid - 7.0), CREAM, true, 6)
+		PixelFont.draw_text(self, "%d" % info.hearts, Vector2(120.5, mid + 1.6), CREAM, true, 6)
 	_btn(Rect2(116, 127, 38, 13), "BACK", false, F_GRAY, 7)
-	PixelFont.draw_text(self, "EACH FILE KEEPS ITS OWN FRIENDS", Vector2(7, 131), CREAM, true, 5)
+	PixelFont.draw_text(self, "TAP NAME TO CHANGE A NAME", Vector2(7, 131), CREAM, true, 5)
+
+
+## The fluffy keyboard.
+func _draw_name() -> void:
+	Woolly.panel(self, Rect2(26, 2, 108, 13), F_RED)
+	PixelFont.draw_centered(self, "WHAT IS YOUR NAME?" if _name_new else "NAME FILE %d" % _name_slot, 80, 5.4, Color.WHITE, 8)
+	Woolly.panel(self, Rect2(4, 18, 152, 26), Color(0.30, 0.20, 0.42), GOLD)
+	var end := 80.0
+	if _name == "":
+		PixelFont.draw_centered(self, "TAP THE LETTERS", 80, 28, Color(CREAM, 0.45), 8)
+	else:
+		end = Fluffy.draw(self, _name, Vector2(80, 30), 14.0, 138.0, 0.5, _t() * 3.0 + 0.01) + (2.5 if _name.ends_with(" ") else 0.0)
+	if fmod(_t(), 1.0) < 0.6 and _name.length() < main.NAME_MAX and _name != "":
+		draw_rect(Rect2(end + 1.0, 24, 1.2, 12), GOLD)
+	PixelFont.draw_text(self, "%d/%d" % [_name.length(), main.NAME_MAX], Vector2(136, 38), GOLD if _name.length() < main.NAME_MAX else Color(1.0, 0.5, 0.45), true, 5)
+	for k in 40:
+		var r := Rect2(KEY_AT + Vector2(k % 10, k / 10) * KEY_SIZE, KEY_SIZE).grow(-0.7)
+		var on := k == _sel
+		Woolly.panel(self, r, [F_BLUE, F_PLUM][(k + k / 10) % 2] if not on else F_GREEN, GOLD if on else Color(CREAM, 0.35), 1.2)
+		Fluffy.glyph(self, KEY_ROWS[k / 10][k % 10], r.get_center(), 9.6 if on else 8.6, Fluffy.RAINBOW[(k + k / 10 * 3) % Fluffy.RAINBOW.size()])
+	_btn(KEY_BIG[0], "SPACE", _sel == 40, F_BLUE, 8)
+	_btn(KEY_BIG[1], "ERASE", _sel == 41, F_RED, 8)
+	_btn(KEY_BIG[2], "DONE!", _sel == 42, Color(0.22, 0.54, 0.26), 9)
 
 
 func _card(r: Rect2, cid: String, on: bool, row_on: bool) -> void:
@@ -684,7 +838,11 @@ func _draw_map() -> void:
 
 func _draw_pause() -> void:
 	Woolly.panel(self, Rect2(16, 6, 128, 125), F_PLUM)
-	PixelFont.draw_centered(self, "PAUSED - FILE %d" % main.slot, 80, 14, GOLD, 10)
+	if main.file_name != "":
+		PixelFont.draw_centered(self, "PAUSED", 80, 8.5, CREAM, 6)
+		Fluffy.draw(self, main.file_name, Vector2(80, 19.5), 7.5, 112.0)
+	else:
+		PixelFont.draw_centered(self, "PAUSED - FILE %d" % main.slot, 80, 14, GOLD, 10)
 	for i in MENU.size():
 		var y: float = MENU_Y + i * (MENU_H + 3)
 		var label: String = MENU[i]

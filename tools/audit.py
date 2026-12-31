@@ -193,6 +193,9 @@ for _f in ("main.gd", "overlay.gd", "shots.gd"):
         fail(f"{_f} sets stream_paused directly: use main.pause_music()")
 if 'src=\\"crash_note.js\\"' not in read("export_presets.cfg") or "tigeyCrash" not in read("web/crash_note.js") or "tigeyAlive" not in main:
     fail("web/crash_note.js is not wired")
+for _f in ("main.gd", "overlay.gd"):
+    if "DEVICE_ID_EMULATION" not in read("scripts/"+_f):
+        fail(f"{_f}: a tap on a touch screen would count twice (skip the emulated mouse click)")
 if "cfg.save(slot_path(slot))" not in main or "use_slot(" not in read("scripts/overlay.gd") or '"CHANGE FILE":' not in read("scripts/overlay.gd"):
     fail("save files are not wired")
 if '"resume", resume' not in main or "resume_run()" not in read("scripts/overlay.gd"):
@@ -287,7 +290,7 @@ for _rel in gd_files():
 import os as _os
 _wd = read("scripts/woolly_data.gd")
 _root = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..")
-for _n in set(_re.findall(r'\["(world_\d+)"', _wd)) | set(_re.findall(r'^\t"(\w+)": \{', _wd, _re.M)) | {"bone", "poms", "felt", "block", "crate", "rock", "boulder", "stone", "barrel", "cage", "sign", "spikes", "fire", "fire_top", "vines", "leaves", "yarnball", "leafshot", "heart", "pillow", "cloudplat", "cloud0", "cloud1", "cloud2", "arch", "flag", "patch0", "patch1", "patch2", "sbutton", "bee", "pins", "water", "zap", "bubble", "flower0", "flower1", "flower2", "ui_logo", *["bd_"+k for k in "batty ghosty hatty snapper fizz shaggy robo shades spidey bolt bloom clock spike ring hill block arrow swings slide treehouse falls swingframe seat".split()], "ui_buddies", "ui_map1", "ui_map2", "ui_pause", "ui_sound", "ui_mute", "ui_shield", "ui_left", "ui_right", "ui_up", "ui_down", "ui_a", "ui_b", "ui_x", "ui_y", "ui_start", "ui_select", "log", "bridge", "spot", "inch"} | {f"fl_{t}_{p}" for t in ("jungle", "rain", "snow", "pond", "ember", "cloud") for p in ("fill", "top", "cap", "side", "sider", "bottom", "ledge")} | {f"tree_{t}" for t in ("jungle", "rain", "snow", "pond", "ember", "cloud")} | {l + t for l in ("sky", "far", "mid") for t in ("", "_rain", "_snow", "_pond", "_ember", "_cloud")}:
+for _n in set(_re.findall(r'\["(world_\d+)"', _wd)) | set(_re.findall(r'^\t"(\w+)": \{', _wd, _re.M)) | {"bone", "poms", "felt", "block", "crate", "rock", "boulder", "stone", "barrel", "cage", "sign", "spikes", "fire", "fire_top", "vines", "leaves", "yarnball", "leafshot", "heart", "pillow", "cloudplat", "cloud0", "cloud1", "cloud2", "arch", "flag", "patch0", "patch1", "patch2", "sbutton", "bee", "pins", "water", "zap", "bubble", "flower0", "flower1", "flower2", "ui_logo", *["bd_"+k for k in "batty ghosty hatty snapper fizz shaggy robo shades spidey bolt bloom clock spike ring hill block arrow swings slide treehouse falls swingframe seat".split()], "ui_buddies", "ui_letters", "ui_map1", "ui_map2", "ui_pause", "ui_sound", "ui_mute", "ui_shield", "ui_left", "ui_right", "ui_up", "ui_down", "ui_a", "ui_b", "ui_x", "ui_y", "ui_start", "ui_select", "log", "bridge", "spot", "inch"} | {f"fl_{t}_{p}" for t in ("jungle", "rain", "snow", "pond", "ember", "cloud") for p in ("fill", "top", "cap", "side", "sider", "bottom", "ledge")} | {f"tree_{t}" for t in ("jungle", "rain", "snow", "pond", "ember", "cloud")} | {l + t for l in ("sky", "far", "mid") for t in ("", "_rain", "_snow", "_pond", "_ember", "_cloud")}:
     if not _os.path.exists(_os.path.join(_root, "assets/woolly", _n + ".png")):
         fail(f"assets/woolly/{_n}.png is missing")
 for _w in ("tigey", "tangle", "dozey", "dino", "ellie", "pan", "froggy", "pinky", "bunny", "jessica", "teddy", "quackers", "map_tigey", "map_tangle", "map_dozey", "map_dino"):
